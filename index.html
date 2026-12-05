@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blood Bank Management System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon">✚</span><div><strong>LifeLine</strong><small>Blood Bank System</small></div></div>
+    <p class="menu-label">MAIN MENU</p>
+    <button class="nav-link active" data-page="dashboard">▦ <span>Dashboard</span></button>
+    <p class="menu-label">MANAGEMENT</p>
+    <button class="nav-link" data-page="donors">♡ <span>Donors</span></button>
+    <button class="nav-link" data-page="recipients">♧ <span>Recipients</span></button>
+    <button class="nav-link" data-page="hospitals">⌂ <span>Hospitals</span></button>
+    <button class="nav-link" data-page="blood_banks">✚ <span>Blood Banks</span></button>
+    <button class="nav-link" data-page="blood_stock">▤ <span>Blood Stock</span></button>
+    <button class="nav-link" data-page="blood_donation">♥ <span>Donations</span></button>
+    <button class="nav-link" data-page="blood_request">⇧ <span>Blood Requests</span></button>
+    <button class="nav-link" data-page="blood_transaction">⇄ <span>Transactions</span></button>
+    <button class="nav-link" data-page="doctors">⚕ <span>Doctors</span></button>
+    <button class="nav-link" data-page="staff">♙ <span>Staff</span></button>
+    <button class="nav-link" data-page="blood_test">☑ <span>Blood Tests</span></button>
+    <button class="nav-link" data-page="appointment">▣ <span>Appointments</span></button>
+    <div class="sidebar-bottom">● System status: <b>Frontend demo</b></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div><button class="menu-toggle" id="menuToggle">☰</button><span class="breadcrumb">Pages / <b id="crumb">Dashboard</b></span></div>
+      <div class="profile"><span class="avatar">A</span><span><b>Administrator</b><small>Blood Bank Admin</small></span></div>
+    </header>
+
+    <section class="page active" id="dashboard">
+      <div class="page-heading"><div><p class="eyebrow">OVERVIEW</p><h1>Dashboard</h1><p class="muted">Welcome back! Here's what's happening today.</p></div><span class="date-pill" id="today"></span></div>
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>Total Donors</span><span class="stat-icon red">♡</span></div><h2>10</h2><small class="positive">Registered donors</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Blood Banks</span><span class="stat-icon pink">✚</span></div><h2>10</h2><small>Registered blood banks</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Blood Units</span><span class="stat-icon orange">▤</span></div><h2>182</h2><small>Available in sample stock</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Blood Requests</span><span class="stat-icon purple">⇧</span></div><h2>10</h2><small>Requests in sample data</small></article>
+      </div>
+      <div class="content-grid">
+        <article class="panel"><div class="panel-heading"><div><h3>Blood Stock Overview</h3><p class="muted">Sample available units by blood group</p></div><span class="tag">Inventory</span></div>
+          <div class="stock-list">
+            <div class="stock-row"><b>A+</b><div class="bar"><i style="width:75%"></i></div><strong>42 units</strong></div>
+            <div class="stock-row"><b>A−</b><div class="bar"><i style="width:35%"></i></div><strong>12 units</strong></div>
+            <div class="stock-row"><b>B+</b><div class="bar"><i style="width:60%"></i></div><strong>15 units</strong></div>
+            <div class="stock-row"><b>O+</b><div class="bar"><i style="width:90%"></i></div><strong>26 units</strong></div>
+            <div class="stock-row"><b>AB+</b><div class="bar"><i style="width:50%"></i></div><strong>25 units</strong></div>
+          </div>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><h3>Quick Actions</h3><p class="muted">Common management tasks</p></div></div>
+          <div class="quick-actions">
+            <button data-open="donors">＋ Register Donor</button>
+            <button data-open="blood_donation">＋ Record Donation</button>
+            <button data-open="blood_request">＋ Add Blood Request</button>
+            <button data-open="appointment">＋ Schedule Appointment</button>
+          </div>
+        </article>
+      </div>
+      <article class="panel recent-panel"><div class="panel-heading"><div><h3>Recent Donors</h3><p class="muted">Example records from your SQL file</p></div><button class="text-button" data-open="donors">View all →</button></div><div class="table-wrap"><table><thead><tr><th>DONOR</th><th>BLOOD GROUP</th><th>CITY</th><th>PHONE</th><th>STATUS</th></tr></thead><tbody id="recentDonors"></tbody></table></div></article>
+      <p class="footnote">Demo interface • Data shown here is sample frontend data and is not connected to MySQL.</p>
+    </section>
+
+    <section class="page" id="modulePage">
+      <div class="page-heading"><div><p class="eyebrow">MANAGEMENT</p><h1 id="moduleTitle">Donors</h1><p class="muted" id="moduleDescription">Manage records.</p></div><button class="primary-btn" id="addButton">＋ Add New</button></div>
+      <article class="panel table-panel">
+        <div class="toolbar"><input type="search" id="searchInput" placeholder="Search records..."><span class="record-count" id="recordCount"></span></div>
+        <div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table></div>
+        <div class="empty-note" id="emptyNote" hidden>No matching records found.</div>
+      </article>
+      <p class="footnote">Frontend demo only. Add, edit and delete actions are stored in this browser using localStorage.</p>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <form class="modal" id="recordForm">
+      <div class="modal-heading"><div><p class="eyebrow">RECORD MANAGEMENT</p><h2 id="formTitle">Add record</h2></div><button type="button" class="close-btn" id="closeModal">×</button></div>
+      <div id="formFields" class="form-fields"></div>
+      <div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" type="submit">Save Record</button></div>
+    </form>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
