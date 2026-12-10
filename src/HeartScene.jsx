@@ -31,7 +31,7 @@ function addSurfaceVessel(group, points, radius, material, offset = 0.045) {
   const surfacedPoints = points.map(([x, y]) => {
     const normalizedY = y / 3.05;
     const taper = normalizedY < 0.25
-      ? Math.max(0.055, Math.pow(Math.max(0, (normalizedY + 1) / 1.25), 0.72))
+      ? Math.max(0.055, Math.pow(Math.max(0, (normalizedY + 1) / 1.25), 0.36))
       : 1;
     const neck = 1 - 0.15 * Math.exp(-(((normalizedY - 0.55) / 0.22) ** 2));
     const normalizedX = (x - normalizedY * 0.24) / (2.12 * (1 + normalizedY * 0.1) * taper * neck);
@@ -93,7 +93,7 @@ function createHeartModel() {
     sheen: 0.14,
     sheenColor: "#d67d87",
   });
-  const bodyGeometry = new SphereGeometry(1, 96, 72);
+  const bodyGeometry = new SphereGeometry(1, 128, 96);
   const positions = bodyGeometry.attributes.position;
   for (let index = 0; index < positions.count; index += 1) {
     const x = positions.getX(index);
@@ -102,14 +102,21 @@ function createHeartModel() {
     const surface = 1 + 0.012 * Math.sin(x * 13 + y * 8) * Math.sin(z * 11);
     const atrialNeck = 1 - 0.15 * Math.exp(-(((y - 0.55) / 0.22) ** 2));
     const ventricularTaper = y < 0.25
-      ? Math.max(0.055, Math.pow(Math.max(0, (y + 1) / 1.25), 0.72))
+      ? Math.max(0.055, Math.pow(Math.max(0, (y + 1) / 1.25), 0.36))
       : 1;
     const ventricleWidth = y < 0.2 ? (x > 0 ? 1.08 : 0.92) : 1;
+    const ventricularLobe = 1 + 0.1 * Math.exp(-((((x - 0.28) / 0.42) ** 2) + (((y + 0.28) / 0.48) ** 2)));
+    const septalGroove = z > 0
+      ? 1 - 0.045 * Math.exp(-((((x - (0.08 - y * 0.18)) / 0.07) ** 2) + (((y + 0.12) / 0.62) ** 2)))
+      : 1;
+    const atrioventricularGroove = z > 0
+      ? 1 - 0.028 * Math.exp(-((((y - 0.25) / 0.055) ** 2) + ((x / 0.78) ** 4)))
+      : 1;
     positions.setXYZ(
       index,
-      (x * 2.12 * (1 + y * 0.1) * ventricularTaper * ventricleWidth + y * 0.24) * surface * atrialNeck,
+      (x * 2.12 * (1 + y * 0.1) * ventricularTaper * ventricleWidth * ventricularLobe + y * 0.24) * surface * atrialNeck,
       y * 3.05,
-      z * 1.48 * (1 + y * 0.07) * surface,
+      z * 1.48 * (1 + y * 0.07) * surface * septalGroove * atrioventricularGroove,
     );
   }
   bodyGeometry.computeVertexNormals();

@@ -1068,11 +1068,6 @@ tbody tr:last-child td {
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 8px 24px #28334408;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.landing-highlights article:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 32px #28334412;
 }
 .highlight-icon {
   display: grid;
@@ -1939,9 +1934,6 @@ button.landing-secondary {
   border-radius: 18px;
   box-shadow: 0 12px 30px #2833440d;
 }
-.landing-highlights article:hover {
-  box-shadow: 0 18px 36px #28334418;
-}
 .landing-highlights h2 {
   margin: 17px 0 8px;
   font-size: 20px;
@@ -2198,7 +2190,6 @@ button.landing-secondary {
 .landing-visual { min-height: 660px; border: 1px solid #ffffff38; background: radial-gradient(circle at 50% 38%, #542b42, #281d35 68%, #1d2235); }
 .landing-highlights { gap: 24px; padding: 12px 0 100px; }
 .landing-highlights article { min-height: 244px; padding: 34px; border: 1px solid #e2e9ee; border-radius: 22px; background: #ffffffd9; box-shadow: 0 18px 45px #2833440b; }
-.landing-highlights article:hover { transform: translateY(-4px); border-color: #f2bdc3; }
 .landing-highlights .highlight-icon { display: inline-grid; width: 52px; height: 52px; place-items: center; border-radius: 16px; color: #c73f55; background: #fff0f1; font-size: 24px; }
 .landing-highlights h2 { color: #1e3449; font-size: 22px; }
 .landing-highlights p { color: #637386; line-height: 1.7; }
@@ -2239,7 +2230,6 @@ button.landing-secondary {
 }
 @media (prefers-reduced-motion: reduce) {
   .public-page::before { animation: none; }
-  .landing-highlights article:hover { transform: none; }
 }
 
 /* High contrast palette and expanded capability section */
@@ -2311,14 +2301,12 @@ button.landing-secondary {
 .landing-highlights article:nth-child(1) .highlight-icon { color: #b51f3b; background: #ffe1e3; }
 .landing-highlights article:nth-child(2) .highlight-icon { color: #176b5c; background: #d7f0e7; }
 .landing-highlights article:nth-child(3) .highlight-icon { color: #9b5b13; background: #f9e7c7; }
-.landing-highlights article:hover { box-shadow: 0 20px 38px #27384820; }
 .landing-impact { background: linear-gradient(120deg, #351b3b 0%, #54243c 42%, #74352f 74%, #31594f 120%); }
 .impact-points > div:nth-child(1) > span { color: #ff9da8; }
 .impact-points > div:nth-child(2) > span { color: #8ee2c5; }
 .impact-points > div:nth-child(3) > span { color: #ffd08a; }
 .landing-capabilities { position: relative; }
 .landing-capabilities::before { content: ""; position: absolute; z-index: -1; inset: 60px -10vw 0; border-radius: 50%; background: linear-gradient(90deg, #e0f1ed66, #fce9d966 48%, #f5e0e466); filter: blur(20px); }
-.capability-grid article { transition: transform .18s ease, box-shadow .18s ease; }
 .capability-grid article:nth-child(6n + 1) { border-left: 4px solid #d94b5f; background: linear-gradient(135deg, #fff3f1, #fffefa 70%); }
 .capability-grid article:nth-child(6n + 2) { border-left: 4px solid #3987bc; background: linear-gradient(135deg, #eff7ff, #fffefa 70%); }
 .capability-grid article:nth-child(6n + 3) { border-left: 4px solid #d58a28; background: linear-gradient(135deg, #fff7e9, #fffefa 70%); }
@@ -2331,11 +2319,9 @@ button.landing-secondary {
 .capability-grid article:nth-child(4) > span { color: #176b5c; }
 .capability-grid article:nth-child(5) > span { color: #644d91; }
 .capability-grid article:nth-child(6) > span { color: #914323; }
-.capability-grid article:hover { transform: translateY(-4px); box-shadow: 0 19px 36px #26354424; }
 .landing-cta { border-color: #e6c6b1; background: linear-gradient(110deg, #fff1e5, #ffe6e9 52%, #e8f4ee); box-shadow: 0 18px 40px #382a251b; }
 .landing-cta .eyebrow { color: #8c361d; }
 .landing-cta .primary-btn { background: linear-gradient(120deg, #c02a46, #8b1a49 58%, #405d8a); }
-@media (prefers-reduced-motion: reduce) { .capability-grid article { transition: none; } .capability-grid article:hover { transform: none; } }
 
 
 /* More landing page detail: workflow and system overview */
@@ -2592,24 +2578,6 @@ button.landing-secondary {
   .landing-reveal-visible.reveal-pop, .landing-reveal-visible.reveal-soft { transform: none; }
 }
 
-/* Landing panels react to the pointer like tactile controls. */
-.landing-hoverable { transform-style: preserve-3d; }
-.landing-hoverable:not(.landing-reveal) { transition: transform .24s cubic-bezier(.2,.75,.25,1), box-shadow .24s ease; }
-.landing-hoverable.pointer-hovered {
-  transform: perspective(1100px) rotateX(var(--hover-tilt-x, 0deg)) rotateY(var(--hover-tilt-y, 0deg)) translateY(-3px);
-  box-shadow: 0 22px 44px #253b4a20, 0 5px 14px #253b4a12;
-  filter: saturate(1.04);
-  will-change: transform;
-}
-.landing-hoverable.pointer-pressed {
-  transform: perspective(1100px) rotateX(var(--hover-tilt-x, 0deg)) rotateY(var(--hover-tilt-y, 0deg)) scale(.985);
-  box-shadow: inset 0 3px 12px #263b4a18, 0 8px 18px #253b4a14;
-  transition-duration: .1s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .landing-hoverable { transform: none !important; transition: none !important; will-change: auto; }
-}
-
 /* Interactive donation bottle: floating glass, falling drops, and a click splash. */
 .landing-donation {
   display: grid;
@@ -2665,4 +2633,36 @@ button.landing-secondary {
   .donation-bottle-button { transition: none; }
   .donation-bottle-stage.is-clicked .donation-bottle { animation: none; }
   .donation-bottle-stage.is-clicked .bottle-click-ring { animation: none; }
+}
+
+/* Keep interactive feedback on controls, not the surrounding content panels. */
+button:not(:disabled):not(.nav-backdrop):not(.donation-bottle-button) {
+  transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, filter .18s ease;
+}
+button:not(:disabled):not(.nav-backdrop):not(.donation-bottle-button):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.035);
+}
+button:not(:disabled):not(.nav-backdrop):not(.donation-bottle-button):active {
+  transform: translateY(1px) scale(.97);
+  filter: brightness(.98);
+}
+/* Button-like feedback is limited to the three compact help cards. */
+.landing-highlights article {
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease;
+}
+.landing-highlights article:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 18px 34px #27384820;
+}
+.landing-highlights article:active {
+  transform: translateY(1px) scale(.985);
+  box-shadow: inset 0 3px 10px #27384818;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:not(.donation-bottle-button) { transition: none; }
+  button:not(:disabled):not(.nav-backdrop):not(.donation-bottle-button):hover,
+  button:not(:disabled):not(.nav-backdrop):not(.donation-bottle-button):active { transform: none; }
+  .landing-highlights article { transition: none; }
+  .landing-highlights article:hover, .landing-highlights article:active { transform: none; }
 }

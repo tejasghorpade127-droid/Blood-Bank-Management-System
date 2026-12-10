@@ -61,42 +61,9 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
     const targets = root.querySelectorAll(
       "#how-it-helps article, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps article, .landing-details, .landing-cta",
     );
-    const hoverTargets = root.querySelectorAll(".landing-main > section, .landing-main > section article");
-    const pointerHandlers = [];
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      hoverTargets.forEach((target) => {
-        target.classList.add("landing-hoverable");
-        const move = (event) => {
-          if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-          const bounds = target.getBoundingClientRect();
-          const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
-          const y = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
-          target.style.setProperty("--hover-tilt-x", `${(0.5 - y) * 5}deg`);
-          target.style.setProperty("--hover-tilt-y", `${(x - 0.5) * 5}deg`);
-          target.classList.add("pointer-hovered");
-        };
-        const leave = () => {
-          target.classList.remove("pointer-hovered", "pointer-pressed");
-          target.style.removeProperty("--hover-tilt-x");
-          target.style.removeProperty("--hover-tilt-y");
-        };
-        const down = () => target.classList.add("pointer-pressed");
-        const up = () => target.classList.remove("pointer-pressed");
-        target.addEventListener("pointermove", move);
-        target.addEventListener("pointerleave", leave);
-        target.addEventListener("pointerdown", down);
-        target.addEventListener("pointerup", up);
-        pointerHandlers.push(() => {
-          target.removeEventListener("pointermove", move);
-          target.removeEventListener("pointerleave", leave);
-          target.removeEventListener("pointerdown", down);
-          target.removeEventListener("pointerup", up);
-        });
-      });
-    }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
       targets.forEach((target) => target.classList.add("landing-reveal-visible"));
-      return () => pointerHandlers.forEach((cleanup) => cleanup());
+      return undefined;
     }
 
     targets.forEach((target, index) => {
@@ -124,10 +91,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
       });
     }, { threshold: 0.14, rootMargin: "0px 0px -35px 0px" });
     targets.forEach((target) => observer.observe(target));
-    return () => {
-      observer.disconnect();
-      pointerHandlers.forEach((cleanup) => cleanup());
-    };
+    return () => observer.disconnect();
   }, []);
 
   return (
