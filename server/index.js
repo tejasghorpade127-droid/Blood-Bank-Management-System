@@ -5,6 +5,9 @@ if (!["true", "false"].includes(seedSetting)) {
   throw new Error("SEED_DATA must be set to either true or false in .env.");
 }
 if (seedSetting === "true") {
+  if (process.env.VERCEL === "1") {
+    throw new Error("The Vercel API requires SEED_DATA=false and hosted MySQL credentials.");
+  }
   console.log("SEED_DATA=true: API server disabled; no MySQL connection will be made.");
   process.exit(0);
 }
@@ -481,23 +484,27 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ error: "The server could not complete the request. Check the server logs and database connection." });
 });
 
-let apiServer;
-try {
-  await pool.query("SELECT 1 FROM app_users LIMIT 1");
-  await pool.query("DELETE FROM app_sessions WHERE expires_at <= NOW()");
-  apiServer = app.listen(port, "127.0.0.1", () => {
-    console.log(`LifeLine API listening on http://127.0.0.1:${port}`);
-  });
-} catch (error) {
-  console.error("Could not start the API. Configure MySQL and run npm run db:setup.", error.message);
-  await pool.end();
-  process.exit(1);
-}
+export default app;
 
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.once(signal, async () => {
-    if (apiServer) await new Promise((resolve) => apiServer.close(resolve));
+if (process.env.VERCEL !== "1") {
+  let apiServer;
+  try {
+    await pool.query("SELECT 1 FROM app_users LIMIT 1");
+    await pool.query("DELETE FROM app_sessions WHERE expires_at <= NOW()");
+    apiServer = app.listen(port, "127.0.0.1", () => {
+      console.log(`LifeLine API listening on http://127.0.0.1:${port}`);
+    });
+  } catch (error) {
+    console.error("Could not start the API. Configure MySQL and run npm run db:setup.", error.message);
     await pool.end();
-    process.exit(0);
-  });
+    process.exit(1);
+  }
+
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, async () => {
+      if (apiServer) await new Promise((resolve) => apiServer.close(resolve));
+      await pool.end();
+      process.exit(0);
+    });
+  }
 }
