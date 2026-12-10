@@ -180,6 +180,21 @@ const authLimiter = rateLimit({
 });
 
 app.disable("x-powered-by");
+const corsOrigins = new Set((process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean));
+app.use((request, response, next) => {
+  const origin = request.headers.origin;
+  if (!origin || !corsOrigins.has(origin)) return next();
+  response.setHeader("Access-Control-Allow-Origin", origin);
+  response.setHeader("Access-Control-Allow-Credentials", "true");
+  response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  response.setHeader("Access-Control-Allow-Headers", request.headers["access-control-request-headers"] || "Content-Type, Authorization");
+  response.setHeader("Vary", "Origin");
+  if (request.method === "OPTIONS") return response.status(204).end();
+  return next();
+});
 app.use(express.json({ limit: "10kb" }));
 
 function cookieValue(request, name) {

@@ -1,6 +1,7 @@
 const dateOffset = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const authStorageKey = "lifeline-seed-auth-v1";
 const recordsStorageKey = "lifeline-seed-records-v1";
+const recordChangesStorageKey = "lifeline-seed-record-changes-v1";
 
 const column = (key, label) => ({ key, label });
 
@@ -165,7 +166,49 @@ function readAddedRecords() {
 }
 
 function getTableRows(page, addedRecords = readAddedRecords()) {
-  return [...seedTables[page].rows, ...(addedRecords[page] ?? [])];
+  const savedChanges = readRecordChanges();
+  const deletedIds = new Set(savedChanges.deleted[page] ?? []);
+  const overrides = savedChanges.overrides[page] ?? {};
+  return [...seedTables[page].rows, ...(addedRecords[page] ?? [])]
+    .filter((row) => !deletedIds.has(String(row.id)))
+    .map((row) => ({ ...row, ...(overrides[String(row.id)] ?? {}) }));
+}
+
+function readRecordChanges() {
+  if (typeof localStorage === "undefined") return { overrides: {}, deleted: {} };
+  const saved = localStorage.getItem(recordChangesStorageKey);
+  if (!saved) return { overrides: {}, deleted: {} };
+  try {
+    const changes = JSON.parse(saved);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new Error("Stored record changes are invalid.");
+    for (const key of ["overrides", "deleted"]) {
+      if (!changes[key] || typeof changes[key] !== "object" || Array.isArray(changes[key])) {
+        changes[key] = {};
+      }
+    }
+    return changes;
+  } catch (error) {
+    throw new Error(`Could not read local record changes. Clear this site's browser storage and try again. ${error.message}`);
+  }
+}
+
+function saveRecordChanges(changes) {
+  localStorage.setItem(recordChangesStorageKey, JSON.stringify(changes));
+}
+
+function validateSeedValues(page, values) {
+  const table = seedTables[page];
+  if (!table) throw new Error(`Unknown seed data page: ${page}`);
+  if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Enter record values and try again.");
+  const fields = getSeedFields(page);
+  const allowedFields = new Set(fields.map((field) => field.key));
+  const unexpected = Object.keys(values).find((key) => !allowedFields.has(key));
+  if (unexpected) throw new Error(`The field "${unexpected}" cannot be changed.`);
+  for (const field of fields) {
+    const value = values[field.key];
+    if (field.required && (value === undefined || value === null || value === "")) throw new Error(`${field.label} is required.`);
+  }
+  return fields;
 }
 
 function seedFieldType(key, rows) {
@@ -192,20 +235,7 @@ export function getSeedFields(page) {
 export function addSeedRecord(page, values) {
   const table = seedTables[page];
   if (!table) throw new Error(`Unknown seed data page: ${page}`);
-  if (!values || typeof values !== "object" || Array.isArray(values)) {
-    throw new Error("Enter record values and try again.");
-  }
-
-  const fields = getSeedFields(page);
-  const allowedFields = new Set(fields.map((field) => field.key));
-  const unexpected = Object.keys(values).find((key) => !allowedFields.has(key));
-  if (unexpected) throw new Error(`The field "${unexpected}" cannot be added.`);
-  for (const field of fields) {
-    const value = values[field.key];
-    if (field.required && (value === undefined || value === null || value === "")) {
-      throw new Error(`${field.label} is required.`);
-    }
-  }
+  const fields = validateSeedValues(page, values);
 
   const addedRecords = readAddedRecords();
   const idKey = table.columns[0].key;
@@ -219,6 +249,49 @@ export function addSeedRecord(page, values) {
   addedRecords[page] = [...(addedRecords[page] ?? []), row];
   localStorage.setItem(recordsStorageKey, JSON.stringify(addedRecords));
   return row;
+}
+
+export function updateSeedRecord(page, id, values) {
+  const rows = getTableRows(page);
+  const record = rows.find((row) => String(row.id) === String(id));
+  if (!record) throw new Error("That local record no longer exists.");
+  const fields = validateSeedValues(page, values);
+  const nextRecord = { ...record };
+  for (const field of fields) {
+    const value = values[field.key];
+    nextRecord[field.key] = value === "" || value === undefined ? null : value;
+  }
+
+  const addedRecords = readAddedRecords();
+  const addedIndex = (addedRecords[page] ?? []).findIndex((row) => String(row.id) === String(id));
+  if (addedIndex >= 0) {
+    addedRecords[page][addedIndex] = nextRecord;
+    localStorage.setItem(recordsStorageKey, JSON.stringify(addedRecords));
+  } else {
+    const changes = readRecordChanges();
+    changes.overrides[page] ??= {};
+    changes.overrides[page][String(id)] = Object.fromEntries(fields.map((field) => [field.key, nextRecord[field.key]]));
+    saveRecordChanges(changes);
+  }
+  return nextRecord;
+}
+
+export function deleteSeedRecord(page, id) {
+  const rows = getTableRows(page);
+  if (!rows.some((row) => String(row.id) === String(id))) throw new Error("That local record no longer exists.");
+  const addedRecords = readAddedRecords();
+  const addedIndex = (addedRecords[page] ?? []).findIndex((row) => String(row.id) === String(id));
+  if (addedIndex >= 0) {
+    addedRecords[page].splice(addedIndex, 1);
+    localStorage.setItem(recordsStorageKey, JSON.stringify(addedRecords));
+  } else {
+    const changes = readRecordChanges();
+    changes.deleted[page] ??= [];
+    if (!changes.deleted[page].includes(String(id))) changes.deleted[page].push(String(id));
+    delete changes.overrides[page]?.[String(id)];
+    saveRecordChanges(changes);
+  }
+  return true;
 }
 
 function readAuthState() {

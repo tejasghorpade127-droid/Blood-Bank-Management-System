@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ACESFilmicToneMapping,
+  CanvasTexture,
   CatmullRomCurve3,
   DirectionalLight,
   Group,
@@ -26,23 +27,71 @@ function addVessel(group, points, radius, material) {
   group.add(vessel);
 }
 
-function addSurfaceVessel(group, points, radius, material, offset = 0.18) {
-  addVessel(group, points.map(([x, y, z]) => [x, y, z + offset]), radius, material);
+function addSurfaceVessel(group, points, radius, material, offset = 0.045) {
+  const surfacedPoints = points.map(([x, y]) => {
+    const normalizedY = y / 3.05;
+    const taper = normalizedY < 0.25
+      ? Math.max(0.055, Math.pow(Math.max(0, (normalizedY + 1) / 1.25), 0.72))
+      : 1;
+    const neck = 1 - 0.15 * Math.exp(-(((normalizedY - 0.55) / 0.22) ** 2));
+    const normalizedX = (x - normalizedY * 0.24) / (2.12 * (1 + normalizedY * 0.1) * taper * neck);
+    const frontDepth = 1.48 * (1 + normalizedY * 0.07) * Math.sqrt(Math.max(0.03, 1 - normalizedY ** 2 - normalizedX ** 2));
+    return [x, y, frontDepth + offset];
+  });
+  addVessel(group, surfacedPoints, radius, material);
+}
+
+function createMuscleTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const pixels = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y += 1) {
+    for (let x = 0; x < canvas.width; x += 1) {
+      const wave = Math.sin(x * 0.045 + Math.sin(y * 0.025)) * 7 + Math.sin(y * 0.06) * 4;
+      const noise = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const grain = (noise - Math.floor(noise) - 0.5) * 28;
+      const value = Math.max(150, Math.min(255, Math.round(218 + wave + grain)));
+      const offset = (y * canvas.width + x) * 4;
+      pixels.data[offset] = value;
+      pixels.data[offset + 1] = value;
+      pixels.data[offset + 2] = value;
+      pixels.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function createHeartModel() {
   const group = new Group();
+  const muscleTexture = createMuscleTexture();
   const muscle = new MeshPhysicalMaterial({
-    color: "#873b49",
-    roughness: 0.54,
+    color: "#a34f59",
+    roughness: 0.5,
+    roughnessMap: muscleTexture,
+    bumpMap: muscleTexture,
+    bumpScale: 0.028,
     metalness: 0.02,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.36,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.42,
+    sheen: 0.18,
+    sheenColor: "#d67d87",
+    sheenRoughness: 0.72,
   });
   const atrialMuscle = new MeshPhysicalMaterial({
-    color: "#9b4652",
+    color: "#b65d65",
     roughness: 0.52,
+    roughnessMap: muscleTexture,
+    bumpMap: muscleTexture,
+    bumpScale: 0.022,
     clearcoat: 0.28,
+    sheen: 0.14,
+    sheenColor: "#d67d87",
   });
   const bodyGeometry = new SphereGeometry(1, 96, 72);
   const positions = bodyGeometry.attributes.position;
@@ -52,9 +101,13 @@ function createHeartModel() {
     const z = positions.getZ(index);
     const surface = 1 + 0.012 * Math.sin(x * 13 + y * 8) * Math.sin(z * 11);
     const atrialNeck = 1 - 0.15 * Math.exp(-(((y - 0.55) / 0.22) ** 2));
+    const ventricularTaper = y < 0.25
+      ? Math.max(0.055, Math.pow(Math.max(0, (y + 1) / 1.25), 0.72))
+      : 1;
+    const ventricleWidth = y < 0.2 ? (x > 0 ? 1.08 : 0.92) : 1;
     positions.setXYZ(
       index,
-      (x * 2.05 * (1 + y * 0.1) + y * 0.24) * surface * atrialNeck,
+      (x * 2.12 * (1 + y * 0.1) * ventricularTaper * ventricleWidth + y * 0.24) * surface * atrialNeck,
       y * 3.05,
       z * 1.48 * (1 + y * 0.07) * surface,
     );
@@ -166,7 +219,7 @@ function createHeartModel() {
   ], 0.07, coronaryArtery);
   addSurfaceVessel(group, [[0.02, -0.65, 1.43], [0.42, -0.92, 1.32], [0.6, -1.38, 1.14]], 0.046, coronaryArtery);
   addSurfaceVessel(group, [[-0.65, 0.9, 1.3], [-0.3, 0.72, 1.42], [0.1, 0.68, 1.44]], 0.045, coronaryArtery);
-  addSurfaceVessel(group, [[-0.25, 1.3, 1.34], [-0.55, 0.45, 1.38], [-0.48, -0.15, 1.4]], 0.046, coronaryVein, 0.2);
+  addSurfaceVessel(group, [[-0.25, 1.3, 1.34], [-0.55, 0.45, 1.38], [-0.48, -0.15, 1.4]], 0.046, coronaryVein, 0.045);
 
   group.position.y = -0.25;
   group.rotation.set(0.04, -0.08, -0.12);
@@ -298,8 +351,18 @@ export default function HeartScene() {
       renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       scene.traverse((object) => {
         if (object.geometry) object.geometry.dispose();
-        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
-        else if (object.material) object.material.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => {
+          material.map?.dispose();
+          material.roughnessMap?.dispose();
+          material.bumpMap?.dispose();
+          material.dispose();
+        });
+        else if (object.material) {
+          object.material.map?.dispose();
+          object.material.roughnessMap?.dispose();
+          object.material.bumpMap?.dispose();
+          object.material.dispose();
+        }
       });
       renderer.dispose();
       renderer.domElement.remove();

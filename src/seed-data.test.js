@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addSeedRecord,
+  deleteSeedRecord,
   getPendingSeedStaff,
   getSeedDashboard,
   getSeedRecords,
@@ -10,6 +11,7 @@ import {
   logoutSeedUser,
   registerSeedStaff,
   seedTables,
+  updateSeedRecord,
   updateSeedStaffStatus,
 } from "./seed-data.js";
 
@@ -57,6 +59,54 @@ test("offline administrator records persist locally and update the dashboard", (
     assert.equal(getSeedRecords("donors", "rina").rows.length, 1);
     assert.equal(getSeedDashboard().stats.donors, originalCount + 1);
     assert.equal(seedTables.donors.rows.length, originalCount);
+  } finally {
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  }
+});
+
+test("offline seed mode supports editing and deleting seed and user-added records", () => {
+  const previousStorage = globalThis.localStorage;
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  };
+
+  try {
+    const originalCount = getSeedRecords("donors").rows.length;
+    updateSeedRecord("donors", 1, {
+      name: "Rohi Updated",
+      age: "23",
+      bloodGroup: "A+",
+      phone: "9000000001",
+      city: "Mumbai",
+      email: "rohi.seed@example.com",
+    });
+    assert.equal(getSeedRecords("donors", "rohi updated").rows[0].id, 1);
+
+    deleteSeedRecord("donors", 2);
+    assert.equal(getSeedRecords("donors").rows.some((row) => row.id === 2), false);
+
+    const added = addSeedRecord("donors", {
+      name: "Added Donor",
+      age: "30",
+      bloodGroup: "O-",
+      phone: "9000000088",
+      city: "Nashik",
+      email: "added.seed@example.com",
+    });
+    updateSeedRecord("donors", added.id, {
+      name: "Updated Added Donor",
+      age: "31",
+      bloodGroup: "O-",
+      phone: "9000000088",
+      city: "Nashik",
+      email: "added.seed@example.com",
+    });
+    assert.equal(getSeedRecords("donors", "updated added").rows.length, 1);
+    deleteSeedRecord("donors", added.id);
+    assert.equal(getSeedRecords("donors").rows.length, originalCount - 1);
   } finally {
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;

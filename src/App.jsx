@@ -1,6 +1,7 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   addSeedRecord,
+  deleteSeedRecord,
   getPendingSeedStaff,
   getSeedDashboard,
   getSeedFields,
@@ -10,47 +11,14 @@ import {
   logoutSeedUser,
   registerSeedStaff,
   updateSeedStaffStatus,
+  updateSeedRecord,
 } from "./seed-data.js";
+import { API_ENDPOINTS } from "./config/api.js";
+import { seedAdminCredentials, seedDataMode } from "./config/data-mode.js";
+import { getAppPath, parseAppPath } from "./config/routes.js";
+import { apiRequest } from "./services/api-client.js";
 
 const HeartScene = lazy(() => import("./HeartScene.jsx"));
-
-const seedDataMode = import.meta.env.VITE_SEED_DATA === true;
-const seedAdminCredentials = {
-  username: import.meta.env.VITE_SEED_ADMIN_USERNAME,
-  password: import.meta.env.VITE_SEED_ADMIN_PASSWORD,
-};
-
-async function apiRequest(path, options = {}) {
-  if (seedDataMode) {
-    throw new Error("API calls are disabled while offline seed mode is active.");
-  }
-  let response;
-  try {
-    response = await fetch(path, {
-      ...options,
-      credentials: "same-origin",
-      headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers,
-      },
-    });
-  } catch {
-    throw new Error("Cannot reach the server. Start the app with npm run dev and check the API configuration.");
-  }
-  const responseText = await response.text();
-  let result;
-  try {
-    result = JSON.parse(responseText);
-  } catch {
-    throw new Error("The API is unavailable. Configure MySQL in .env, run npm run db:setup, then restart the app.");
-  }
-  if (!response.ok) {
-    const error = new Error(result.error || "The request could not be completed.");
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-}
 
 const navigation = [
   { id: "dashboard", label: "Dashboard", icon: "▦", group: "MAIN MENU" },
@@ -67,6 +35,7 @@ const navigation = [
   { id: "blood_test", label: "Blood Tests", icon: "☑" },
   { id: "appointment", label: "Appointments", icon: "▣" },
 ];
+const managementPageIds = new Set(navigation.map((item) => item.id).filter((id) => id !== "dashboard"));
 
 const stats = [
   { key: "donors", label: "Total Donors", note: "Registered donors", icon: "♡", color: "red" },
@@ -83,8 +52,86 @@ const quickActions = [
 ];
 
 function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
+  const landingRef = useRef(null);
+  const [bottleClicked, setBottleClicked] = useState(false);
+
+  useEffect(() => {
+    const root = landingRef.current;
+    if (!root) return undefined;
+    const targets = root.querySelectorAll(
+      "#how-it-helps article, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps article, .landing-details, .landing-cta",
+    );
+    const hoverTargets = root.querySelectorAll(".landing-main > section, .landing-main > section article");
+    const pointerHandlers = [];
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      hoverTargets.forEach((target) => {
+        target.classList.add("landing-hoverable");
+        const move = (event) => {
+          if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+          const bounds = target.getBoundingClientRect();
+          const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+          const y = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
+          target.style.setProperty("--hover-tilt-x", `${(0.5 - y) * 5}deg`);
+          target.style.setProperty("--hover-tilt-y", `${(x - 0.5) * 5}deg`);
+          target.classList.add("pointer-hovered");
+        };
+        const leave = () => {
+          target.classList.remove("pointer-hovered", "pointer-pressed");
+          target.style.removeProperty("--hover-tilt-x");
+          target.style.removeProperty("--hover-tilt-y");
+        };
+        const down = () => target.classList.add("pointer-pressed");
+        const up = () => target.classList.remove("pointer-pressed");
+        target.addEventListener("pointermove", move);
+        target.addEventListener("pointerleave", leave);
+        target.addEventListener("pointerdown", down);
+        target.addEventListener("pointerup", up);
+        pointerHandlers.push(() => {
+          target.removeEventListener("pointermove", move);
+          target.removeEventListener("pointerleave", leave);
+          target.removeEventListener("pointerdown", down);
+          target.removeEventListener("pointerup", up);
+        });
+      });
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+      targets.forEach((target) => target.classList.add("landing-reveal-visible"));
+      return () => pointerHandlers.forEach((cleanup) => cleanup());
+    }
+
+    targets.forEach((target, index) => {
+      target.classList.add("landing-reveal");
+      target.style.setProperty("--reveal-delay", `${(index % 3) * 90}ms`);
+      if (target.matches("#how-it-helps article, .capability-grid article")) {
+        target.classList.add("reveal-rise");
+      } else if (target.matches(".landing-impact .impact-copy")) {
+        target.classList.add("reveal-from-left");
+      } else if (target.matches(".impact-points > div")) {
+        target.classList.add("reveal-from-right");
+      } else if (target.matches(".workflow-steps article")) {
+        target.classList.add("reveal-flip");
+      } else if (target.matches(".landing-donation")) {
+        target.classList.add("reveal-pop");
+      } else if (target.matches(".landing-details, .landing-cta")) {
+        target.classList.add("reveal-pop");
+      } else {
+        target.classList.add("reveal-soft");
+      }
+    });
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        entry.target.classList.toggle("landing-reveal-visible", entry.isIntersecting);
+      });
+    }, { threshold: 0.14, rootMargin: "0px 0px -35px 0px" });
+    targets.forEach((target) => observer.observe(target));
+    return () => {
+      observer.disconnect();
+      pointerHandlers.forEach((cleanup) => cleanup());
+    };
+  }, []);
+
   return (
-    <div className="public-page">
+    <div className="public-page" ref={landingRef}>
       <header className="public-header">
         <a className="brand public-brand" href="#home" aria-label="LifeLine home">
           <span className="brand-icon" aria-hidden="true">✚</span>
@@ -129,6 +176,84 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
           <article><span className="highlight-icon">♡</span><h2>People at the heart</h2><p>Keep donor and care-team records organized in one place.</p></article>
           <article><span className="highlight-icon">▤</span><h2>Know what is available</h2><p>See blood inventory by group and support timely coordination.</p></article>
           <article><span className="highlight-icon">⇧</span><h2>Move care forward</h2><p>Keep requests visible so teams can coordinate the next step.</p></article>
+        </section>
+        <section className="landing-donation" aria-labelledby="donation-title">
+          <div className="donation-copy">
+            <p className="eyebrow">A SMALL ACT. A LIFE CHANGING FLOW.</p>
+            <h2 id="donation-title">Every drop carries hope.</h2>
+            <p>One donation can help care teams support people when they need blood. Keep each donation visible, from collection through coordination.</p>
+            <button className="primary-btn donation-action" onClick={onLogin}>Explore donations <span aria-hidden="true">→</span></button>
+          </div>
+          <div className={`donation-bottle-stage${bottleClicked ? " is-clicked" : ""}`}>
+            <button
+              className="donation-bottle-button"
+              type="button"
+              aria-label="Tap the animated blood bottle"
+              onClick={() => {
+                setBottleClicked(true);
+                window.setTimeout(() => setBottleClicked(false), 850);
+              }}
+            >
+              <span className="donation-bottle-glow" aria-hidden="true" />
+              <svg className="donation-bottle" viewBox="0 0 180 282" role="presentation" aria-hidden="true">
+                <defs>
+                  <linearGradient id="bottleGlass" x1="0" x2="1" y1="0" y2="0">
+                    <stop offset="0" stopColor="#fff" stopOpacity=".82" />
+                    <stop offset=".12" stopColor="#c7dade" stopOpacity=".25" />
+                    <stop offset=".28" stopColor="#fff" stopOpacity=".48" />
+                    <stop offset=".72" stopColor="#b7cdd2" stopOpacity=".16" />
+                    <stop offset=".88" stopColor="#fff" stopOpacity=".72" />
+                    <stop offset="1" stopColor="#d5e5e6" stopOpacity=".46" />
+                  </linearGradient>
+                  <linearGradient id="bloodFill" x1="0" x2="1" y1="0" y2="0">
+                    <stop offset="0" stopColor="#78142a" />
+                    <stop offset=".2" stopColor="#c32945" />
+                    <stop offset=".5" stopColor="#e44858" />
+                    <stop offset=".8" stopColor="#bd203e" />
+                    <stop offset="1" stopColor="#701126" />
+                  </linearGradient>
+                  <linearGradient id="bloodSurface" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0" stopColor="#ff9aa0" stopOpacity=".84" />
+                    <stop offset="1" stopColor="#e44858" stopOpacity="0" />
+                  </linearGradient>
+                  <clipPath id="bottleClip">
+                    <path d="M51 30h78v105c0 13-5 23-15 32l-18 16v47H84v-47l-18-16c-10-9-15-19-15-32z" />
+                  </clipPath>
+                </defs>
+                <path className="bottle-glass-shape" d="M49 22h82q5 0 5 6v108q0 23-17 39l-18 17v48q0 8-8 8H87q-8 0-8-8v-48l-18-17q-17-16-17-39V28q0-6 5-6z" fill="url(#bottleGlass)" />
+                <g clipPath="url(#bottleClip)">
+                  <path className="bottle-liquid" d="M49 112q41 7 82 0v24c0 13-5 23-15 32l-18 16v47H82v-47l-18-16c-10-9-15-19-15-32z" fill="url(#bloodFill)" />
+                  <path d="M50 112q40 8 80 0v11q-40 7-80 0z" fill="url(#bloodSurface)" />
+                  <path d="M55 137q2 17 17 28l18 17v43" fill="none" stroke="#ff9a9e" strokeOpacity=".3" strokeWidth="3" />
+                  <circle cx="111" cy="144" r="2.4" fill="#ffb5b5" fillOpacity=".62" />
+                  <circle cx="103" cy="157" r="1.6" fill="#ffb5b5" fillOpacity=".48" />
+                  <circle cx="117" cy="132" r="1.4" fill="#ffb5b5" fillOpacity=".55" />
+                </g>
+                <path d="M49 22h82q5 0 5 6v108q0 23-17 39l-18 17v48q0 8-8 8H87q-8 0-8-8v-48l-18-17q-17-16-17-39V28q0-6 5-6z" fill="none" stroke="#91adb3" strokeOpacity=".42" strokeWidth="8" />
+                <path d="M49 22h82q5 0 5 6v108q0 23-17 39l-18 17v48q0 8-8 8H87q-8 0-8-8v-48l-18-17q-17-16-17-39V28q0-6 5-6z" fill="none" stroke="#fff" strokeOpacity=".88" strokeWidth="3" />
+                <path d="M75 237h30v18H75z" fill="#e3eceb" stroke="#fff" strokeWidth="2" />
+                <path d="M72 255h36v4H72z" fill="#f8f5ed" />
+                <path d="M70 259h40v12H70z" fill="#a91d38" />
+                <path d="M73 261h34M73 265h34M73 269h34" stroke="#ed8a96" strokeOpacity=".7" strokeWidth="1" />
+                <rect x="57" y="65" width="66" height="47" rx="4" fill="#fffdf8" stroke="#d6d1c9" strokeWidth="1.5" />
+                <path d="M64 73h52" stroke="#a91d38" strokeWidth="2" />
+                <text x="90" y="83" textAnchor="middle" className="bottle-label-small">LIFELINE BLOOD</text>
+                <text x="90" y="97" textAnchor="middle" className="bottle-label-type">BLOOD UNIT</text>
+                <text x="90" y="107" textAnchor="middle" className="bottle-label-unit">450 ml</text>
+                <path d="M53 37v82" stroke="#fff" strokeOpacity=".68" strokeWidth="4" strokeLinecap="round" />
+                <path d="M127 47v72" stroke="#fff" strokeOpacity=".38" strokeWidth="2" strokeLinecap="round" />
+                <path d="M122 119h5m-5 7h5m-5 7h5" stroke="#fff" strokeOpacity=".74" strokeWidth="1.5" strokeLinecap="round" />
+                <path d="M80 235h20m-20 4h20" stroke="#d3e0df" strokeWidth="1" />
+                <path d="M83 271v9h14v-9" fill="none" stroke="#c4d7d9" strokeWidth="5" />
+                <path d="M87 279v5" stroke="#a71e39" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+              <svg className="bottle-drop drop-one" viewBox="0 0 30 42" aria-hidden="true"><defs><linearGradient id="dropFillOne" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#ff9a9f" /><stop offset=".38" stopColor="#e44759" /><stop offset="1" stopColor="#92142e" /></linearGradient></defs><path d="M15 1C12 8 2 19 2 27a13 13 0 0 0 26 0C28 19 18 8 15 1Z" fill="url(#dropFillOne)" /><path d="M10 24c-2 4-1 8 2 10" fill="none" stroke="#ffc1c2" strokeWidth="2" strokeLinecap="round" opacity=".72" /></svg>
+              <svg className="bottle-drop drop-two" viewBox="0 0 30 42" aria-hidden="true"><defs><linearGradient id="dropFillTwo" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#ff9a9f" /><stop offset=".38" stopColor="#e44759" /><stop offset="1" stopColor="#92142e" /></linearGradient></defs><path d="M15 1C12 8 2 19 2 27a13 13 0 0 0 26 0C28 19 18 8 15 1Z" fill="url(#dropFillTwo)" /><path d="M10 24c-2 4-1 8 2 10" fill="none" stroke="#ffc1c2" strokeWidth="2" strokeLinecap="round" opacity=".72" /></svg>
+              <span className="bottle-splash" aria-hidden="true" />
+              <span className="bottle-click-ring" aria-hidden="true" />
+            </button>
+            <p className="bottle-caption">Tap the bottle to send a drop of hope</p>
+          </div>
         </section>
         <section className="landing-impact" aria-label="A connected care network">
           <div className="impact-copy">
@@ -183,7 +308,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
   );
 }
 
-function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedMode, adminCredentials }) {
+function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedMode, adminCredentials, sessionExpired }) {
   const [mode, setMode] = useState(initialMode);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -213,7 +338,7 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
         }
         const message = seedMode
           ? await registerSeedStaff({ fullName, username, password }, adminCredentials)
-          : (await apiRequest("/api/auth/register", {
+          : (await apiRequest(API_ENDPOINTS.auth.register, {
               method: "POST",
               body: JSON.stringify({ fullName, username, password }),
             })).message;
@@ -225,7 +350,7 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
       } else {
         const authenticatedUser = seedMode
           ? await loginSeedUser(username, password, adminCredentials)
-          : (await apiRequest("/api/auth/login", {
+          : (await apiRequest(API_ENDPOINTS.auth.login, {
               method: "POST",
               body: JSON.stringify({ username, password }),
             })).user;
@@ -253,6 +378,7 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
             ? `Request staff access. An administrator must approve your account.${seedMode ? " Requests are saved in this browser." : ""}`
             : `Sign in to manage your blood bank dashboard.${seedMode ? " Offline demo accounts are stored in this browser." : ""}`}
         </p>
+        {sessionExpired && <p className="login-notice" role="status">Your session expired. Sign in again to continue.</p>}
         {notice && <p className="login-notice" role="status">{notice}</p>}
         <form className="login-form" onSubmit={submitLogin}>
           {mode === "register" && (
@@ -262,6 +388,7 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
                 id="staff-name"
                 autoComplete="name"
                 required
+                minLength={2}
                 maxLength={100}
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
@@ -276,6 +403,8 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
             required
             minLength={3}
             maxLength={32}
+            pattern="[A-Za-z0-9_-]{3,32}"
+            title="Use 3–32 letters, numbers, underscores, or hyphens."
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             placeholder="Enter your username"
@@ -284,7 +413,7 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
           <input
             id="admin-password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
             required
             minLength={mode === "register" ? 8 : undefined}
             maxLength={128}
@@ -480,12 +609,12 @@ function DonorTable({ rows }) {
   );
 }
 
-function RecordsTable({ columns, rows }) {
+function RecordsTable({ columns, rows, onEdit, onDelete }) {
   return (
     <div className="table-wrap">
       <table>
         <thead>
-          <tr>{columns.map((column) => <th key={column.key}>{column.label.toUpperCase()}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key}>{column.label.toUpperCase()}</th>)}{onEdit && <th>DEMO ACTIONS</th>}</tr>
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
@@ -493,6 +622,10 @@ function RecordsTable({ columns, rows }) {
               {columns.map((column) => (
                 <td key={column.key}>{row[column.key] ?? "—"}</td>
               ))}
+              {onEdit && <td className="local-record-actions">
+                <button type="button" onClick={() => onEdit(row)}>Edit</button>
+                <button type="button" onClick={() => onDelete(row)}>Delete</button>
+              </td>}
             </tr>
           ))}
         </tbody>
@@ -500,7 +633,6 @@ function RecordsTable({ columns, rows }) {
     </div>
   );
 }
-
 function StaffApprovals({ seedMode }) {
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -514,7 +646,7 @@ function StaffApprovals({ seedMode }) {
       if (seedMode) {
         setStaff(getPendingSeedStaff());
       } else {
-        const result = await apiRequest("/api/staff/pending");
+        const result = await apiRequest(API_ENDPOINTS.pendingStaff);
         setStaff(result.staff);
       }
     } catch (requestError) {
@@ -534,7 +666,7 @@ function StaffApprovals({ seedMode }) {
     try {
       const notice = seedMode
         ? updateSeedStaffStatus(id, status)
-        : (await apiRequest(`/api/staff/${id}/status`, {
+        : (await apiRequest(API_ENDPOINTS.staffStatus(id), {
             method: "PATCH",
             body: JSON.stringify({ status }),
           })).message;
@@ -578,6 +710,7 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState(null);
   const [formValues, setFormValues] = useState({});
   const [saving, setSaving] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -602,7 +735,7 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
       return () => { active = false; };
     }
 
-    apiRequest(`/api/records/${item.id}?search=${encodeURIComponent(search)}`)
+    apiRequest(`${API_ENDPOINTS.records(item.id)}?search=${encodeURIComponent(search)}`)
       .then((result) => {
         if (active) {
           setColumns(result.columns);
@@ -623,12 +756,22 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
     setError("");
     setNotice("");
     setFormValues({});
+    setEditingRecordId(null);
+    setFormOpen(true);
+  }
+
+  function openEditForm(row) {
+    setError("");
+    setNotice("");
+    setEditingRecordId(row.id);
+    setFormValues(Object.fromEntries(fields.map((field) => [field.key, row[field.key] ?? ""])));
     setFormOpen(true);
   }
 
   function closeRecordForm() {
     setError("");
     setFormOpen(false);
+    setEditingRecordId(null);
   }
 
   async function submitRecord(event) {
@@ -639,10 +782,15 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
     const values = Object.fromEntries(fields.map((field) => [field.key, formValues[field.key] ?? ""]));
     try {
       if (seedMode) {
-        addSeedRecord(item.id, values);
-        setNotice("Record added to this browser’s offline data.");
+        if (editingRecordId === null) {
+          addSeedRecord(item.id, values);
+          setNotice("Record added to this browser’s offline data.");
+        } else {
+          updateSeedRecord(item.id, editingRecordId, values);
+          setNotice("Local demo record updated.");
+        }
       } else {
-        const result = await apiRequest(`/api/records/${item.id}`, {
+        const result = await apiRequest(API_ENDPOINTS.records(item.id), {
           method: "POST",
           body: JSON.stringify(values),
         });
@@ -650,12 +798,27 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
       }
       setFormOpen(false);
       setFormValues({});
+      setEditingRecordId(null);
       setRefreshVersion((current) => current + 1);
       onRecordCreated();
     } catch (requestError) {
       setError(requestError.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function removeLocalRecord(row) {
+    if (!window.confirm(`Delete this local demo ${item.label.toLowerCase()} record?`)) return;
+    setError("");
+    setNotice("");
+    try {
+      deleteSeedRecord(item.id, row.id);
+      setNotice("Local demo record deleted.");
+      setRefreshVersion((current) => current + 1);
+      onRecordCreated();
+    } catch (requestError) {
+      setError(requestError.message);
     }
   }
 
@@ -695,8 +858,8 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
               <form className="record-entry-form" onSubmit={submitRecord}>
                 <div className="record-entry-heading">
                   <div>
-                    <h2>Add new record</h2>
-                    <p>{seedMode ? "This record is saved in this browser." : "Linked record IDs must already exist in the database."}</p>
+                    <h2>{editingRecordId === null ? "Add new record" : "Edit record"}</h2>
+                    <p>{seedMode ? "Changes are saved in this browser only." : "Linked record IDs must already exist in the database."}</p>
                   </div>
                 </div>
                 <div className="record-entry-grid">
@@ -755,7 +918,14 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
               <span className="record-count">{loading ? "Loading…" : `${records.length} records`}</span>
             </div>
             {error && <p className="data-error" role="alert">{error}</p>}
-            {!error && records.length > 0 && <RecordsTable columns={columns} rows={records} />}
+            {!error && records.length > 0 && (
+              <RecordsTable
+                columns={columns}
+                rows={records}
+                onEdit={seedMode && role === "admin" ? openEditForm : undefined}
+                onDelete={seedMode && role === "admin" ? removeLocalRecord : undefined}
+              />
+            )}
             {!loading && !error && records.length === 0 && (
               <div className="empty-note">
                 {search
@@ -773,27 +943,93 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
   );
 }
 
+function NotFoundPage({ onHome, onBack }) {
+  return (
+    <main className="not-found-page">
+      <section className="not-found-card">
+        <span className="not-found-code">404</span>
+        <p className="eyebrow">PAGE NOT FOUND</p>
+        <h1>This page is outside the care network.</h1>
+        <p>The address may have changed, or the page may no longer be available.</p>
+        <div className="not-found-actions">
+          <button className="primary-btn" onClick={onHome}>Return to home</button>
+          <button className="landing-secondary" onClick={onBack}>Go back</button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 export default function App() {
-  const [screen, setScreen] = useState("landing");
+  const [initialRoute] = useState(() => parseAppPath(window.location.pathname, managementPageIds));
+  const [screen, setScreen] = useState(initialRoute.screen);
   const [loginMode, setLoginMode] = useState("login");
-  const [activePage, setActivePage] = useState("dashboard");
+  const [activePage, setActivePage] = useState(initialRoute.page);
+  const [notFound, setNotFound] = useState(initialRoute.notFound);
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
   const [apiStatusError, setApiStatusError] = useState("");
   const [dashboardRefresh, setDashboardRefresh] = useState(0);
   const currentPage = navigation.find((item) => item.id === activePage) ?? navigation[0];
+  const screenRef = useRef(screen);
+  const userRef = useRef(user);
+  screenRef.current = screen;
+  userRef.current = user;
+
+  function setAppRoute(nextScreen, nextPage = activePage, replace = false) {
+    const nextPath = getAppPath(nextScreen, nextPage);
+    if (window.location.pathname !== nextPath) {
+      const historyMethod = replace ? "replaceState" : "pushState";
+      window.history[historyMethod]({}, "", nextPath);
+    }
+    if (nextScreen !== "login") setSessionExpired(false);
+    setNotFound(false);
+    setScreen(nextScreen);
+    setActivePage(nextPage);
+  }
 
   useEffect(() => {
+    const handlePopState = () => {
+      const route = parseAppPath(window.location.pathname, managementPageIds);
+      if (route.screen === "dashboard" && !userRef.current) {
+        setAppRoute("login", "dashboard", true);
+        return;
+      }
+      setScreen(route.screen);
+      setActivePage(route.page);
+      setNotFound(route.notFound);
+      setMenuOpen(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      if (screenRef.current !== "dashboard") return;
+      setUser(null);
+      setSessionExpired(true);
+      setAppRoute("login", "dashboard", true);
+    };
+    window.addEventListener("lifeline:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("lifeline:unauthorized", handleUnauthorized);
+  }, []);
+
+  useEffect(() => {
+    if (notFound) return undefined;
     let active = true;
     if (seedDataMode) {
       try {
         const savedUser = getSeedSession();
         if (savedUser) {
           setUser(savedUser);
-          setScreen("dashboard");
+          setAppRoute("dashboard", activePage, true);
+        } else if (screen === "dashboard") {
+          setAppRoute("login", "dashboard", true);
         }
       } catch (error) {
         if (active) setApiStatusError(error.message);
@@ -801,14 +1037,16 @@ export default function App() {
       return () => { active = false; };
     }
 
-    apiRequest("/api/auth/me")
+    apiRequest(API_ENDPOINTS.auth.session)
       .then((result) => {
         if (!active) return;
         setUser(result.user);
-        setScreen("dashboard");
+        setAppRoute("dashboard", activePage, true);
       })
       .catch((error) => {
-        if (active && error.status !== 401) setApiStatusError(error.message);
+        if (!active) return;
+        if (error.status === 401 && screen === "dashboard") setAppRoute("login", "dashboard", true);
+        else if (error.status !== 401) setApiStatusError(error.message);
       });
     return () => { active = false; };
   }, []);
@@ -829,7 +1067,7 @@ export default function App() {
       return () => { active = false; };
     }
 
-    apiRequest("/api/dashboard")
+    apiRequest(API_ENDPOINTS.dashboard)
       .then((result) => {
         if (active) setDashboardData(result);
       })
@@ -844,9 +1082,9 @@ export default function App() {
 
   function handleLogin(authenticatedUser) {
     setUser(authenticatedUser);
+    setSessionExpired(false);
     setApiStatusError("");
-    setActivePage("dashboard");
-    setScreen("dashboard");
+    setAppRoute("dashboard", "dashboard");
   }
 
   function handleRecordCreated() {
@@ -856,22 +1094,22 @@ export default function App() {
   async function handleLogout() {
     try {
       if (seedDataMode) logoutSeedUser();
-      else await apiRequest("/api/auth/logout", { method: "POST" });
+      else await apiRequest(API_ENDPOINTS.auth.logout, { method: "POST" });
     } catch (error) {
       setApiStatusError(error.message);
     } finally {
       setUser(null);
+      setSessionExpired(false);
       setDashboardData(null);
-      setActivePage("dashboard");
-      setScreen("landing");
+      setAppRoute("landing", "dashboard");
     }
   }
 
   if (screen === "landing") {
     return (
       <LandingPage
-        onLogin={() => { setLoginMode("login"); setScreen("login"); }}
-        onRegister={() => { setLoginMode("register"); setScreen("login"); }}
+        onLogin={() => { setLoginMode("login"); setAppRoute("login"); }}
+        onRegister={() => { setLoginMode("register"); setAppRoute("login"); }}
         apiStatusError={apiStatusError}
         seedMode={seedDataMode}
       />
@@ -883,22 +1121,27 @@ export default function App() {
       <LoginPage
         initialMode={loginMode}
         onLogin={handleLogin}
-        onBack={() => setScreen("landing")}
+        onBack={() => setAppRoute("landing")}
         onModeChange={setLoginMode}
         seedMode={seedDataMode}
         adminCredentials={seedAdminCredentials}
+        sessionExpired={sessionExpired}
       />
     );
   }
 
+  if (notFound || screen === "not-found") {
+    return <NotFoundPage onHome={() => setAppRoute("landing", "dashboard", true)} onBack={() => window.history.back()} />;
+  }
+
   function navigate(page) {
-    setActivePage(page);
+    setAppRoute("dashboard", page);
     setMenuOpen(false);
   }
 
   return (
     <>
-      <aside className={`sidebar${menuOpen ? " open" : ""}`}>
+      <aside className={`sidebar app-sidebar${menuOpen ? " open" : ""}`}>
         <div className="brand">
           <span className="brand-icon" aria-hidden="true">✚</span>
           <div><strong>LifeLine</strong><small>Blood Bank System</small></div>
@@ -921,8 +1164,9 @@ export default function App() {
           <b>{seedDataMode ? "Offline seed data" : "MySQL connected"}</b>
         </div>
       </aside>
+      {menuOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
 
-      <main className="main">
+      <main className={`main${activePage === "dashboard" ? " dashboard-shell" : ""}`}>
         <header className="topbar">
           <div>
             <button

@@ -3,24 +3,20 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const seedSetting = (env.SEED_DATA || "false").trim().toLowerCase();
+  const seedSetting = (env.VITE_ENABLE_SEED_DATA ?? env.SEED_DATA ?? "false").trim().toLowerCase();
   if (!["true", "false"].includes(seedSetting)) {
-    throw new Error("SEED_DATA must be set to either true or false in .env.");
+    throw new Error("VITE_ENABLE_SEED_DATA must be set to either true or false.");
   }
 
   const seedDataMode = seedSetting === "true";
-  const seedAdminUsername = env.SEED_ADMIN_USERNAME || "TT1";
-  const seedAdminPassword = env.SEED_ADMIN_PASSWORD || "";
-  if (seedDataMode && (!seedAdminPassword || seedAdminPassword.startsWith("replace_with_"))) {
-    throw new Error("Set SEED_ADMIN_PASSWORD in .env for offline seed mode.");
-  }
+  const seedAdminUsername = env.VITE_DEMO_ADMIN_USERNAME || env.SEED_ADMIN_USERNAME || "TT1";
 
   return {
     plugins: [react()],
     define: {
+      "import.meta.env.VITE_ENABLE_SEED_DATA": JSON.stringify(seedDataMode),
       "import.meta.env.VITE_SEED_DATA": JSON.stringify(seedDataMode),
-      "import.meta.env.VITE_SEED_ADMIN_USERNAME": JSON.stringify(seedDataMode ? seedAdminUsername : ""),
-      "import.meta.env.VITE_SEED_ADMIN_PASSWORD": JSON.stringify(seedDataMode ? seedAdminPassword : ""),
+      "import.meta.env.VITE_DEMO_ADMIN_USERNAME": JSON.stringify(seedDataMode ? seedAdminUsername : ""),
     },
     server: {
       host: "127.0.0.1",

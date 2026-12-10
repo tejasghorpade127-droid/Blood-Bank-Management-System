@@ -2,7 +2,7 @@ import "dotenv/config";
 
 const adminUsername = (process.env.ADMIN_USERNAME || "TT1").trim();
 const adminPassword = process.env.ADMIN_PASSWORD;
-const seedDataSetting = (process.env.SEED_DATA || "false").trim().toLowerCase();
+const seedDataSetting = (process.env.VITE_ENABLE_SEED_DATA ?? process.env.SEED_DATA ?? "false").trim().toLowerCase();
 
 if (!["true", "false"].includes(seedDataSetting)) {
   throw new Error("SEED_DATA must be set to either true or false in .env.");
