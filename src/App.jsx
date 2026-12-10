@@ -130,6 +130,53 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
           <article><span className="highlight-icon">▤</span><h2>Know what is available</h2><p>See blood inventory by group and support timely coordination.</p></article>
           <article><span className="highlight-icon">⇧</span><h2>Move care forward</h2><p>Keep requests visible so teams can coordinate the next step.</p></article>
         </section>
+        <section className="landing-impact" aria-label="A connected care network">
+          <div className="impact-copy">
+            <p className="eyebrow">A CLEARER VIEW FOR EVERY TEAM</p>
+            <h2>From donation to delivery, keep every detail in sync.</h2>
+            <p>LifeLine brings the essential parts of blood bank coordination into one calm, easy-to-follow workspace, so staff can spend less time searching and more time supporting care.</p>
+          </div>
+          <div className="impact-points">
+            <div><span>01</span><section><h3>Capture the essentials</h3><p>Maintain donor, hospital, and staff records in a shared system.</p></section></div>
+            <div><span>02</span><section><h3>See inventory clearly</h3><p>Track available blood units and keep stock information current.</p></section></div>
+            <div><span>03</span><section><h3>Coordinate the next step</h3><p>Keep requests and appointments visible to the people who manage them.</p></section></div>
+          </div>
+        </section>
+        <section className="landing-capabilities" aria-labelledby="capabilities-title">
+          <div className="capabilities-heading">
+            <p className="eyebrow">THE DETAILS THAT KEEP CARE MOVING</p>
+            <h2 id="capabilities-title">One workspace for the work behind every donation.</h2>
+            <p>Bring day-to-day blood bank operations together, from the first donor record to the follow-up appointment.</p>
+          </div>
+          <div className="capability-grid">
+            <article><span>01 / PEOPLE</span><h3>Donor management</h3><p>Keep donor profiles easy to find and update when teams need a clear view.</p></article>
+            <article><span>02 / SUPPLY</span><h3>Blood stock</h3><p>Review blood group inventory and recorded units in one organized place.</p></article>
+            <article><span>03 / COORDINATION</span><h3>Requests &amp; transactions</h3><p>Follow blood requests and related activity through a shared record.</p></article>
+            <article><span>04 / CARE TEAMS</span><h3>Hospitals &amp; staff</h3><p>Keep hospital, doctor, and staff information connected to the workflow.</p></article>
+            <article><span>05 / FOLLOW-UP</span><h3>Appointments</h3><p>Make upcoming appointments visible so teams can plan the next step.</p></article>
+            <article><span>06 / OVERSIGHT</span><h3>Blood tests</h3><p>Organize test records alongside the rest of the blood bank operation.</p></article>
+          </div>
+        </section>
+        <section className="landing-workflow" aria-labelledby="workflow-title">
+          <div className="workflow-heading">
+            <p className="eyebrow">A SIMPLE, CONNECTED FLOW</p>
+            <h2 id="workflow-title">Keep the next step in view.</h2>
+            <p>Bring related records together so staff can follow routine coordination from one stage to the next.</p>
+          </div>
+          <div className="workflow-steps">
+            <article><span className="workflow-number">01</span><div className="workflow-symbol">♡</div><h3>Connect people</h3><p>Start with donor, hospital, doctor, and staff information that teams can find when they need it.</p></article>
+            <article><span className="workflow-number">02</span><div className="workflow-symbol">＋</div><h3>Record activity</h3><p>Keep donation, blood test, and appointment details organized alongside the relevant records.</p></article>
+            <article><span className="workflow-number">03</span><div className="workflow-symbol">↗</div><h3>Coordinate requests</h3><p>Review requests, inventory, and transactions to help staff manage the next action.</p></article>
+          </div>
+        </section>
+        <section className="landing-details" aria-label="LifeLine at a glance">
+          <div><span className="details-mark">L</span><div><h2>Made for everyday blood bank operations</h2><p>Move between a clear dashboard and focused records for donors, recipients, hospitals, blood banks, stock, donations, requests, transactions, doctors, staff, tests, and appointments.</p></div></div>
+          <button className="landing-secondary" onClick={onLogin}>Explore the staff portal <span aria-hidden="true">→</span></button>
+        </section>
+        <section className="landing-cta">
+          <div><p className="eyebrow">CARE WORKS BETTER TOGETHER</p><h2>Make every connection count.</h2><p>Sign in to your staff workspace and help keep the flow of care moving.</p></div>
+          <button className="primary-btn" onClick={onLogin}>Enter the staff portal <span aria-hidden="true">→</span></button>
+        </section>
         <p className="landing-footer">LifeLine Blood Bank Management System <span>•</span> Helping care move forward</p>
       </main>
     </div>
