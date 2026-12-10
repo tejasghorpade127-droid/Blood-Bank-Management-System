@@ -283,13 +283,19 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
   const firstName = user?.fullName?.trim().split(/\s+/)[0] || "there";
   const greetingName = user?.role === "admin" ? "ADMINISTRATOR" : firstName.toUpperCase();
   const stockCount = dashboardLoading ? "…" : dashboardData?.stats?.units ?? "—";
+  const formatCount = (value) => Number(value ?? 0).toLocaleString();
+  const overviewSummary = dashboardLoading
+    ? "Refreshing your donor, inventory, and request summary…"
+    : dashboardData
+      ? `${formatCount(dashboardData.stats.donors)} donor records · ${formatCount(dashboardData.stats.banks)} blood banks · ${formatCount(dashboardData.stats.requests)} blood request records`
+      : "Monitor donor registrations, available inventory, and blood requests in one place.";
   return (
     <section className="page active dashboard-page">
       <div className="dashboard-hero">
         <div className="dashboard-hero-copy">
           <p className="dashboard-kicker">WELCOME BACK, {greetingName}</p>
-          <h1>Your blood bank,<br /><span>in one view.</span></h1>
-          <p>Track donors, inventory, and requests from one calm, clear workspace.</p>
+          <h1>Care in motion.<br /><span>Clarity at a glance.</span></h1>
+          <p>Coordinate donors, blood inventory, and care requests from one connected workspace.</p>
           <div className="dashboard-hero-meta">
             <span className="system-pill"><i />{seedMode ? "Offline workspace" : "Connected workspace"}</span>
             <span className="dashboard-date">
@@ -304,6 +310,18 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
           <small>Non-expired inventory</small>
           <button onClick={() => onNavigate("blood_stock")}>View inventory <span aria-hidden="true">→</span></button>
         </div>
+      </div>
+
+      <div className="dashboard-section-heading">
+        <div>
+          <p className="dashboard-section-eyebrow">NETWORK SNAPSHOT</p>
+          <h2>Operations at a glance</h2>
+          <p>{overviewSummary}</p>
+        </div>
+        <span className="dashboard-groups-chip">
+          <span aria-hidden="true">✚</span>
+          {dashboardLoading ? "Updating inventory" : `${dashboardData?.stock?.length ?? 0} blood groups tracked`}
+        </span>
       </div>
 
       <div className="stats-grid">
@@ -329,24 +347,28 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
             <span className="tag">Inventory</span>
           </div>
           <div className="stock-list">
-            {(dashboardData?.stock ?? []).map((stock) => (
-              <div className="stock-row" key={stock.group}>
-                <b>{stock.group}</b>
-                <div className="bar"><i style={{ width: `${(Number(stock.units) / maxUnits) * 100}%` }} /></div>
-                <strong>{stock.units} units</strong>
-              </div>
-            ))}
+            {(dashboardData?.stock ?? []).map((stock) => {
+              const group = stock.group ?? stock.bloodGroup;
+              return (
+                <div className="stock-row" key={group}>
+                  <b>{group}</b>
+                  <div className="bar"><i style={{ width: `${(Number(stock.units) / maxUnits) * 100}%` }} /></div>
+                  <strong>{stock.units} units</strong>
+                </div>
+              );
+            })}
             {!dashboardLoading && dashboardData?.stock?.length === 0 && (
               <p className="empty-note">{seedMode ? "No local blood stock seed records are available." : "No blood stock records. Import the application tables and check the API configuration."}</p>
             )}
           </div>
+          <p className="stock-footnote">Inventory totals exclude expired units. Bars compare each group with the highest available stock.</p>
         </article>
 
         <article className="panel">
           <div className="panel-heading">
             <div>
               <h3>Quick Actions</h3>
-              <p className="muted">Open a management section</p>
+              <p className="muted">Common tasks for your care team</p>
             </div>
           </div>
           <div className="quick-actions">
@@ -367,8 +389,9 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
         <div className="panel-heading">
           <div>
             <h3>Recent Donors</h3>
-            <p className="muted">{seedMode ? "Latest donor records from local seed data" : "Latest donor records from MySQL"}</p>
+            <p className="muted">{seedMode ? "Latest donor records from local seed data" : "Latest donor records from your connected database"}</p>
           </div>
+          {dashboardData && <span className="recent-count-chip">{dashboardData.recentDonors.length} recent records</span>}
           <button className="text-button" onClick={() => onNavigate("donors")}>View all →</button>
         </div>
         {dashboardError && <p className="data-error" role="alert">{dashboardError}</p>}
