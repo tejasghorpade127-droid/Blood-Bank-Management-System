@@ -17,8 +17,12 @@ import { API_ENDPOINTS } from "./config/api.js";
 import { seedAdminCredentials, seedDataMode } from "./config/data-mode.js";
 import { getAppPath, parseAppPath } from "./config/routes.js";
 import { apiRequest } from "./services/api-client.js";
+import ReflectiveCard from "./ReflectiveCard.jsx";
+import CircularCarousel from "./CircularCarousel.jsx";
+import FoldText from "./FoldText.jsx";
 
 const HeartScene = lazy(() => import("./HeartScene.jsx"));
+const GhostFibers = lazy(() => import("./GhostFibers.jsx"));
 
 const navigation = [
   { id: "dashboard", label: "Dashboard", icon: "▦", group: "MAIN MENU" },
@@ -51,7 +55,79 @@ const quickActions = [
   { label: "Schedule Appointment", page: "appointment" },
 ];
 
-function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
+const capabilitySurface = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%232b0e19'/%3E%3C/svg%3E";
+const capabilityItems = [
+  {
+    src: capabilitySurface,
+    title: "Donor management",
+    alt: "Donor management. Keep donor profiles easy to find and update when teams need a clear view.",
+    category: "01 / PEOPLE",
+    description: "Keep donor profiles easy to find and update when teams need a clear view.",
+    icon: <svg viewBox="0 0 48 48"><circle cx="18" cy="15" r="6"/><circle cx="32" cy="18" r="5"/><path d="M6 37c0-7 5-12 12-12s12 5 12 12M28 28c6-2 13 2 14 9M36 8c4 0 7 3 7 7 0 3-3 5-7 8-4-3-7-5-7-8 0-4 3-7 7-7Z"/></svg>,
+  },
+  {
+    src: capabilitySurface,
+    title: "Blood stock",
+    alt: "Blood stock. Review blood group inventory and recorded units in one organized place.",
+    category: "02 / SUPPLY",
+    description: "Review blood group inventory and recorded units in one organized place.",
+    icon: <svg viewBox="0 0 48 48"><path d="M16 6h16v5l3 4v24a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V15l3-4V6Z"/><path d="M13 18h22M18 27h12M18 33h12M24 20c-3 4-4 6-4 8a4 4 0 0 0 8 0c0-2-1-4-4-8Z"/></svg>,
+  },
+  {
+    src: capabilitySurface,
+    title: "Requests & transactions",
+    alt: "Requests and transactions. Follow blood requests and related activity through a shared record.",
+    category: "03 / COORDINATION",
+    description: "Follow blood requests and related activity through a shared record.",
+    icon: <svg viewBox="0 0 48 48"><path d="M11 8h19l7 7v25H11zM30 8v8h7M17 23h12M17 29h9M27 35h12m-5-5 5 5-5 5"/></svg>,
+  },
+  {
+    src: capabilitySurface,
+    title: "Hospitals & staff",
+    alt: "Hospitals and staff. Keep hospital, doctor, and staff information connected to the workflow.",
+    category: "04 / CARE TEAMS",
+    description: "Keep hospital, doctor, and staff information connected to the workflow.",
+    icon: <svg viewBox="0 0 48 48"><path d="M8 41V14h32v27M5 41h38M19 14V7h10v7M18 23h4m8 0h4M18 31h4m8 0h4M22 41V35h5v6M24 17v8m-4-4h8"/></svg>,
+  },
+  {
+    src: capabilitySurface,
+    title: "Appointments",
+    alt: "Appointments. Make upcoming appointments visible so teams can plan the next step.",
+    category: "05 / FOLLOW-UP",
+    description: "Make upcoming appointments visible so teams can plan the next step.",
+    icon: <svg viewBox="0 0 48 48"><rect x="8" y="11" width="32" height="29" rx="4"/><path d="M8 19h32M16 7v8m16-8v8M16 26h6m5 0h5M16 33h5"/><circle cx="33" cy="33" r="6"/><path d="m31 33 1.5 1.5L35 31"/></svg>,
+  },
+  {
+    src: capabilitySurface,
+    title: "Blood tests",
+    alt: "Blood tests. Organize test records alongside the rest of the blood bank operation.",
+    category: "06 / OVERSIGHT",
+    description: "Organize test records alongside the rest of the blood bank operation.",
+    icon: <svg viewBox="0 0 48 48"><path d="M17 7h14M20 7v20l-7 11a3 3 0 0 0 3 5h16a3 3 0 0 0 3-5l-7-11V7M17 33h14M19 37h10M24 20c-3 4-4 6-4 8a4 4 0 0 0 8 0c0-2-1-4-4-8Z"/></svg>,
+  },
+].map((item) => ({
+  ...item,
+  content: (
+    <article className="capability-carousel-card">
+      <div className="capability-carousel-icon" aria-hidden="true">{item.icon}</div>
+      <span className="capability-carousel-category">{item.category}</span>
+      <h3>{item.title}</h3>
+      <p>{item.description}</p>
+    </article>
+  ),
+}));
+
+function ThemeToggle({ theme, onToggle }) {
+  const isDark = theme === "dark";
+  return (
+    <button className="theme-toggle" type="button" onClick={onToggle} aria-label={`Switch to ${isDark ? "light" : "dark"} theme`} aria-pressed={isDark}>
+      <span className="theme-toggle-icon" aria-hidden="true">{isDark ? "☾" : "☼"}</span>
+      <span>{isDark ? "Dark" : "Light"}</span>
+    </button>
+  );
+}
+
+function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onToggleTheme }) {
   const landingRef = useRef(null);
   const [bottleClicked, setBottleClicked] = useState(false);
 
@@ -59,7 +135,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
     const root = landingRef.current;
     if (!root) return undefined;
     const targets = root.querySelectorAll(
-      "#how-it-helps article, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps article, .landing-details, .landing-cta",
+      "#how-it-helps article, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps .workflow-reflective-card, .landing-details, .landing-cta",
     );
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
       targets.forEach((target) => target.classList.add("landing-reveal-visible"));
@@ -75,7 +151,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
         target.classList.add("reveal-from-left");
       } else if (target.matches(".impact-points > div")) {
         target.classList.add("reveal-from-right");
-      } else if (target.matches(".workflow-steps article")) {
+      } else if (target.matches(".workflow-steps .workflow-reflective-card")) {
         target.classList.add("reveal-flip");
       } else if (target.matches(".landing-donation")) {
         target.classList.add("reveal-pop");
@@ -96,12 +172,39 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
 
   return (
     <div className="public-page" ref={landingRef}>
+      <div className="landing-particle-flow" aria-hidden="true">
+        <Suspense fallback={null}>
+          <GhostFibers
+            className="landing-ghost-fibers"
+            glowColor={theme === "dark" ? "#8f1d38" : "#a82b46"}
+            lineColor={theme === "dark" ? "#e15a72" : "#b51f3b"}
+            secondaryColor={theme === "dark" ? "#380d1a" : "#edd0d6"}
+            layers={3}
+            waves={1.1}
+            twist={1.2}
+            threads={72}
+            fiberStyle="dots"
+            depthOfField={0.85}
+            hoverEffect="focus"
+            intro
+            mouseInteraction
+            speed={0.24}
+            flow={0.35}
+            particles={0.32}
+            glow={0.85}
+            brightness={0.9}
+            vignette={0.42}
+            lightMode={theme === "light"}
+          />
+        </Suspense>
+      </div>
       <header className="public-header">
         <a className="brand public-brand" href="#home" aria-label="LifeLine home">
           <span className="brand-icon" aria-hidden="true">✚</span>
           <span><strong>LifeLine</strong><small>Blood Bank System</small></span>
         </a>
         <div className="public-header-actions">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           <button className="landing-secondary" onClick={onLogin}>Staff login</button>
           <button className="primary-btn" onClick={onRegister}>Request staff access</button>
         </div>
@@ -112,7 +215,28 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
         <section className="landing-hero">
           <div className="landing-copy">
             <p className="eyebrow">WHEN BLOOD MOVES, HOPE MOVES</p>
-            <h1>Keep life flowing.</h1>
+            <h1 className="landing-headline">
+              <FoldText
+                text={"Keep life\nflowing."}
+                className="landing-fold-text"
+                splitBy="char"
+                foldStyle="paper"
+                hinge="top"
+                trigger="mount"
+                foldAngle={108}
+                duration={0.72}
+                stagger={0.035}
+                ease="power3.out"
+                fontSize="inherit"
+                fontWeight={800}
+                color="currentColor"
+                perspective={900}
+                creaseShading={0.38}
+                hoverRefold
+                refoldRadius={150}
+                refoldAngle={20}
+              />
+            </h1>
             <p className="landing-description">
               Connect donors, blood banks, and care teams. Keep vital blood
               information moving to the people who need it.
@@ -136,10 +260,12 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
             <div className="landing-visual-badge"><span>✚</span> LifeLine <span className="badge-status">HEARTBEAT</span></div>
           </div>
         </section>
-        <section className="landing-highlights" id="how-it-helps" aria-label="How LifeLine helps">
+        <section className="landing-highlights" id="how-it-helps" aria-labelledby="landing-highlights-title">
+          <h2 className="landing-highlights-title" id="landing-highlights-title">How LifeLine helps</h2>
           <article><span className="highlight-icon">♡</span><h2>People at the heart</h2><p>Keep donor and care-team records organized in one place.</p></article>
           <article><span className="highlight-icon">▤</span><h2>Know what is available</h2><p>See blood inventory by group and support timely coordination.</p></article>
           <article><span className="highlight-icon">⇧</span><h2>Move care forward</h2><p>Keep requests visible so teams can coordinate the next step.</p></article>
+          <article><span className="highlight-icon">↻</span><h2>Keep teams aligned</h2><p>Share donor, inventory, and request updates in one clear view.</p></article>
         </section>
         <section className="landing-donation" aria-labelledby="donation-title">
           <div className="donation-copy">
@@ -189,9 +315,6 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
                   <path className="bottle-liquid" d="M49 112q41 7 82 0v24c0 13-5 23-15 32l-18 16v47H82v-47l-18-16c-10-9-15-19-15-32z" fill="url(#bloodFill)" />
                   <path d="M50 112q40 8 80 0v11q-40 7-80 0z" fill="url(#bloodSurface)" />
                   <path d="M55 137q2 17 17 28l18 17v43" fill="none" stroke="#ff9a9e" strokeOpacity=".3" strokeWidth="3" />
-                  <circle cx="111" cy="144" r="2.4" fill="#ffb5b5" fillOpacity=".62" />
-                  <circle cx="103" cy="157" r="1.6" fill="#ffb5b5" fillOpacity=".48" />
-                  <circle cx="117" cy="132" r="1.4" fill="#ffb5b5" fillOpacity=".55" />
                 </g>
                 <path d="M49 22h82q5 0 5 6v108q0 23-17 39l-18 17v48q0 8-8 8H87q-8 0-8-8v-48l-18-17q-17-16-17-39V28q0-6 5-6z" fill="none" stroke="#91adb3" strokeOpacity=".42" strokeWidth="8" />
                 <path d="M49 22h82q5 0 5 6v108q0 23-17 39l-18 17v48q0 8-8 8H87q-8 0-8-8v-48l-18-17q-17-16-17-39V28q0-6 5-6z" fill="none" stroke="#fff" strokeOpacity=".88" strokeWidth="3" />
@@ -211,11 +334,26 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
                 <path d="M83 271v9h14v-9" fill="none" stroke="#c4d7d9" strokeWidth="5" />
                 <path d="M87 279v5" stroke="#a71e39" strokeWidth="3" strokeLinecap="round" />
               </svg>
-              <svg className="bottle-drop drop-one" viewBox="0 0 30 42" aria-hidden="true"><defs><linearGradient id="dropFillOne" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#ff9a9f" /><stop offset=".38" stopColor="#e44759" /><stop offset="1" stopColor="#92142e" /></linearGradient></defs><path d="M15 1C12 8 2 19 2 27a13 13 0 0 0 26 0C28 19 18 8 15 1Z" fill="url(#dropFillOne)" /><path d="M10 24c-2 4-1 8 2 10" fill="none" stroke="#ffc1c2" strokeWidth="2" strokeLinecap="round" opacity=".72" /></svg>
-              <svg className="bottle-drop drop-two" viewBox="0 0 30 42" aria-hidden="true"><defs><linearGradient id="dropFillTwo" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#ff9a9f" /><stop offset=".38" stopColor="#e44759" /><stop offset="1" stopColor="#92142e" /></linearGradient></defs><path d="M15 1C12 8 2 19 2 27a13 13 0 0 0 26 0C28 19 18 8 15 1Z" fill="url(#dropFillTwo)" /><path d="M10 24c-2 4-1 8 2 10" fill="none" stroke="#ffc1c2" strokeWidth="2" strokeLinecap="round" opacity=".72" /></svg>
               <span className="bottle-splash" aria-hidden="true" />
               <span className="bottle-click-ring" aria-hidden="true" />
             </button>
+            <svg className="donation-heart" viewBox="0 0 120 112" aria-hidden="true">
+              <defs>
+                <clipPath id="heartFillClip"><path d="M60 105 13 59C-7 37 8 5 34 5c12 0 21 7 26 17C65 12 74 5 86 5c26 0 41 32 21 54z" /></clipPath>
+                <linearGradient id="heartBlood" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#ff7885" /><stop offset="1" stopColor="#a71836" /></linearGradient>
+              </defs>
+              <path className="heart-base" d="M60 105 13 59C-7 37 8 5 34 5c12 0 21 7 26 17C65 12 74 5 86 5c26 0 41 32 21 54z" />
+              <g clipPath="url(#heartFillClip)"><rect className="heart-blood-fill" x="0" y="112" width="120" height="112" fill="url(#heartBlood)" /><path className="heart-blood-glint" d="M8 66q52 10 104 0" /></g>
+              <path className="heart-outline" d="M60 105 13 59C-7 37 8 5 34 5c12 0 21 7 26 17C65 12 74 5 86 5c26 0 41 32 21 54z" />
+            </svg>
+            <svg className="blood-route" viewBox="0 0 400 390" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="tubeBlood" x1="0" x2="1"><stop stopColor="#a71d39" /><stop offset=".5" stopColor="#e34b60" /><stop offset="1" stopColor="#a71d39" /></linearGradient></defs>
+              <path className="tube-shadow" d="M145 282 C178 282 178 326 220 326 S257 264 297 264" />
+              <path className="tube-glass" d="M145 282 C178 282 178 326 220 326 S257 264 297 264" />
+              <path className="tube-flow" d="M145 282 C178 282 178 326 220 326 S257 264 297 264" />
+            </svg>
+            <span className="travel-drop travel-drop-one" aria-hidden="true"><svg viewBox="0 0 32 42"><path className="drop-shape" d="M16 2C13 8 4 19 4 27a12 12 0 0 0 24 0C28 19 19 8 16 2Z"/><path className="drop-shine" d="M10 25c-1 4 0 7 3 9"/></svg></span>
+            <span className="travel-drop travel-drop-two" aria-hidden="true"><svg viewBox="0 0 32 42"><path className="drop-shape" d="M16 2C13 8 4 19 4 27a12 12 0 0 0 24 0C28 19 19 8 16 2Z"/><path className="drop-shine" d="M10 25c-1 4 0 7 3 9"/></svg></span>
             <p className="bottle-caption">Tap the bottle to send a drop of hope</p>
           </div>
         </section>
@@ -237,13 +375,22 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
             <h2 id="capabilities-title">One workspace for the work behind every donation.</h2>
             <p>Bring day-to-day blood bank operations together, from the first donor record to the follow-up appointment.</p>
           </div>
-          <div className="capability-grid">
-            <article><span>01 / PEOPLE</span><h3>Donor management</h3><p>Keep donor profiles easy to find and update when teams need a clear view.</p></article>
-            <article><span>02 / SUPPLY</span><h3>Blood stock</h3><p>Review blood group inventory and recorded units in one organized place.</p></article>
-            <article><span>03 / COORDINATION</span><h3>Requests &amp; transactions</h3><p>Follow blood requests and related activity through a shared record.</p></article>
-            <article><span>04 / CARE TEAMS</span><h3>Hospitals &amp; staff</h3><p>Keep hospital, doctor, and staff information connected to the workflow.</p></article>
-            <article><span>05 / FOLLOW-UP</span><h3>Appointments</h3><p>Make upcoming appointments visible so teams can plan the next step.</p></article>
-            <article><span>06 / OVERSIGHT</span><h3>Blood tests</h3><p>Organize test records alongside the rest of the blood bank operation.</p></article>
+          <div className="capability-carousel-shell">
+            <CircularCarousel
+              items={capabilityItems}
+              ariaLabel="LifeLine capabilities"
+              className="capability-carousel"
+              preset="orbit"
+              intro="rise"
+              cardWidth={330}
+              aspectRatio={1.3}
+              gap={34}
+              speed={8}
+              pauseOnHover
+              depthFade={0.42}
+              fadeColor={theme === "dark" ? "#18070d" : "#f3f0e8"}
+              cornerRadius={18}
+            />
           </div>
         </section>
         <section className="landing-workflow" aria-labelledby="workflow-title">
@@ -253,18 +400,71 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode }) {
             <p>Bring related records together so staff can follow routine coordination from one stage to the next.</p>
           </div>
           <div className="workflow-steps">
-            <article><span className="workflow-number">01</span><div className="workflow-symbol">♡</div><h3>Connect people</h3><p>Start with donor, hospital, doctor, and staff information that teams can find when they need it.</p></article>
-            <article><span className="workflow-number">02</span><div className="workflow-symbol">＋</div><h3>Record activity</h3><p>Keep donation, blood test, and appointment details organized alongside the relevant records.</p></article>
-            <article><span className="workflow-number">03</span><div className="workflow-symbol">↗</div><h3>Coordinate requests</h3><p>Review requests, inventory, and transactions to help staff manage the next action.</p></article>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#ff7184" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+              <span className="workflow-number">01</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 11-8.8 11s-8.8-5.9-8.8-11a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" /></svg></div><h3>Connect people</h3><p>Start with donor, hospital, doctor, and staff information that teams can find when they need it.</p>
+            </ReflectiveCard>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#69d3c6" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+              <span className="workflow-number">02</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></div><h3>Record activity</h3><p>Keep donation, blood test, and appointment details organized alongside the relevant records.</p>
+            </ReflectiveCard>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#f6a38b" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+              <span className="workflow-number">03</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></div><h3>Coordinate requests</h3><p>Review requests, inventory, and transactions to help staff manage the next action.</p>
+            </ReflectiveCard>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#82bddb" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+              <span className="workflow-number">04</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /><circle cx="12" cy="12" r="10" /></svg></div><h3>Follow through</h3><p>Keep appointments and test records visible as care needs move forward.</p>
+            </ReflectiveCard>
           </div>
         </section>
         <section className="landing-details" aria-label="LifeLine at a glance">
-          <div><span className="details-mark">L</span><div><h2>Made for everyday blood bank operations</h2><p>Move between a clear dashboard and focused records for donors, recipients, hospitals, blood banks, stock, donations, requests, transactions, doctors, staff, tests, and appointments.</p></div></div>
-          <button className="landing-secondary" onClick={onLogin}>Explore the staff portal <span aria-hidden="true">→</span></button>
+          <div className="landing-details-copy"><div><span className="details-mark">L</span><div><h2>Made for everyday blood bank operations</h2><p>Move between a clear dashboard and focused records for donors, recipients, hospitals, blood banks, stock, donations, requests, transactions, doctors, staff, tests, and appointments.</p></div></div>
+            <button className="landing-secondary" onClick={onLogin}>Explore the staff portal <span aria-hidden="true">→</span></button>
+          </div>
+          <div className="ecg-machine" role="img" aria-label="Illustration of an ECG machine with an animated rhythm trace">
+            <div className="ecg-machine-body">
+              <div className="ecg-screen">
+                <svg className="monitor-trace" viewBox="0 0 180 46" preserveAspectRatio="none" aria-hidden="true">
+                  <path className="monitor-gridline" d="M0 8H180M0 15H180M0 23H180M0 31H180M0 38H180M15 0V46M30 0V46M45 0V46M60 0V46M75 0V46M90 0V46M105 0V46M120 0V46M135 0V46M150 0V46M165 0V46" />
+                  <path className="monitor-grid-major" d="M0 0V46M45 0V46M90 0V46M135 0V46M180 0V46M0 23H180" />
+                  <g className="ecg-pattern ecg-pattern-a"><g className="ecg-scroll">
+                    <path className="monitor-ecg" d="M0 23H8c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h12c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h12c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h13" />
+                    <path className="monitor-ecg" transform="translate(180 0)" d="M0 23H8c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h12c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h12c4 0 5-5 9-5s5 5 9 5h8l4 3 4-19 6 32 6-20 4 4h13" />
+                  </g></g>
+                  <g className="ecg-pattern ecg-pattern-b"><g className="ecg-scroll">
+                    <path className="monitor-ecg" d="M0 23H5c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7" />
+                    <path className="monitor-ecg" transform="translate(180 0)" d="M0 23H5c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7c3 0 4-4 7-4s4 4 7 4h4l3 3 3-15 5 24 5-16 4 4h7" />
+                  </g></g>
+                  <g className="ecg-pattern ecg-pattern-c"><g className="ecg-scroll">
+                    <path className="monitor-ecg" d="M0 23H17c5 0 6-5 11-5s6 5 11 5h16l4 3 4-18 6 31 6-19 5 3h20c5 0 6-5 11-5s6 5 11 5h16l4 3 4-18 6 31 6-19 5 3h20c5 0 6-5 11-5s6 5 11 5h5" />
+                    <path className="monitor-ecg" transform="translate(180 0)" d="M0 23H17c5 0 6-5 11-5s6 5 11 5h16l4 3 4-18 6 31 6-19 5 3h20c5 0 6-5 11-5s6 5 11 5h16l4 3 4-18 6 31 6-19 5 3h20c5 0 6-5 11-5s6 5 11 5h5" />
+                  </g></g>
+                </svg>
+              </div>
+            </div>
+          </div>
         </section>
         <section className="landing-cta">
           <div><p className="eyebrow">CARE WORKS BETTER TOGETHER</p><h2>Make every connection count.</h2><p>Sign in to your staff workspace and help keep the flow of care moving.</p></div>
           <button className="primary-btn" onClick={onLogin}>Enter the staff portal <span aria-hidden="true">→</span></button>
+        </section>
+        <section className="landing-contact-panel" aria-labelledby="landing-contact-title">
+          <div className="landing-contact-intro">
+            <p className="eyebrow">CONTACT</p>
+            <h2 id="landing-contact-title">Get in touch</h2>
+            <p>We’re happy to help.</p>
+          </div>
+          <div className="landing-contact-grid">
+            <a className="landing-contact-card" href="mailto:hello@lifeline.example">
+              <span className="landing-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
+              <span><small>EMAIL</small><strong>hello@lifeline.example</strong></span>
+            </a>
+            <a className="landing-contact-card" href="tel:+910000000000">
+              <span className="landing-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 3a14 14 0 0 1-7-7l3-2-2-5Z"/></svg></span>
+              <span><small>PHONE</small><strong>+91 00000 00000</strong></span>
+            </a>
+            <div className="landing-contact-card landing-contact-address">
+              <span className="landing-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+              <span><small>ADDRESS</small><strong>LifeLine Demo Center<br />Mumbai, Maharashtra 400001</strong></span>
+            </div>
+          </div>
         </section>
         <p className="landing-footer">LifeLine Blood Bank Management System <span>•</span> Helping care move forward</p>
       </main>
@@ -466,14 +666,14 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
 
       <div className="stats-grid">
         {stats.map((stat) => (
-          <article className={`stat-card stat-${stat.color}`} key={stat.label}>
+          <button className={`stat-card stat-${stat.color}`} key={stat.label} type="button" onClick={() => onNavigate(({ donors: "donors", banks: "blood_banks", units: "blood_stock", requests: "blood_request" })[stat.key])} aria-label={`Open ${stat.label.toLowerCase()} records`}>
             <div className="stat-top">
               <span>{stat.label}</span>
               <span className={`stat-icon ${stat.color}`} aria-hidden="true">{stat.icon}</span>
             </div>
             <h2>{dashboardLoading ? "…" : dashboardData?.stats?.[stat.key] ?? "—"}</h2>
             <small className={stat.label === "Total Donors" ? "positive" : ""}>{stat.note}</small>
-          </article>
+          </button>
         ))}
       </div>
 
@@ -487,12 +687,26 @@ function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError
             <span className="tag">Inventory</span>
           </div>
           <div className="stock-list">
-            {(dashboardData?.stock ?? []).map((stock) => {
+            {(dashboardData?.stock ?? []).map((stock, stockIndex) => {
               const group = stock.group ?? stock.bloodGroup;
               return (
-                <div className="stock-row" key={group}>
+                <div
+                  className="stock-row"
+                  key={group}
+                  style={{ animationDelay: `${Math.min(stockIndex * 90, 540)}ms` }}
+                  onPointerMove={(event) => {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    const tilt = ((event.clientX - bounds.left) / bounds.width - 0.5) * 14;
+                    event.currentTarget.style.setProperty("--liquid-tilt", `${tilt.toFixed(1)}deg`);
+                  }}
+                  onPointerLeave={(event) => event.currentTarget.style.setProperty("--liquid-tilt", "0deg")}
+                >
                   <b>{group}</b>
-                  <div className="bar"><i style={{ width: `${(Number(stock.units) / maxUnits) * 100}%` }} /></div>
+                  <div className="stock-visual">
+                    <span className="stock-bottle" aria-hidden="true" title={`${stock.units} units`}>
+                      <i style={{ height: `${(Number(stock.units) / maxUnits) * 100}%` }} />
+                    </span>
+                  </div>
                   <strong>{stock.units} units</strong>
                 </div>
               );
@@ -558,8 +772,8 @@ function DonorTable({ rows }) {
           <tr><th>DONOR</th><th>BLOOD GROUP</th><th>CITY</th><th>PHONE</th><th>STATUS</th></tr>
         </thead>
         <tbody>
-          {rows.map((donor) => (
-            <tr key={donor.phone}>
+          {rows.map((donor, rowIndex) => (
+            <tr key={donor.phone} style={{ animationDelay: `${Math.min(rowIndex * 45, 900)}ms` }}>
               <td><span className="person"><span className="mini-avatar">{donor.name[0]}</span>{donor.name}</span></td>
               <td>{donor.bloodGroup}</td>
               <td>{donor.city}</td>
@@ -582,7 +796,7 @@ function RecordsTable({ columns, rows, onEdit, onDelete }) {
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={row.id ?? rowIndex}>
+            <tr key={row.id ?? rowIndex} style={{ animationDelay: `${Math.min(rowIndex * 45, 900)}ms` }}>
               {columns.map((column) => (
                 <td key={column.key}>{row[column.key] ?? "—"}</td>
               ))}
@@ -665,7 +879,7 @@ function StaffApprovals({ seedMode }) {
   );
 }
 
-function ManagementPage({ item, role, seedMode, onRecordCreated }) {
+function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
   const [search, setSearch] = useState("");
   const [columns, setColumns] = useState([]);
   const [fields, setFields] = useState([]);
@@ -794,16 +1008,21 @@ function ManagementPage({ item, role, seedMode, onRecordCreated }) {
           <h1>{item.label}</h1>
           <p className="muted">Browse and search {item.label.toLowerCase()} records {seedMode ? "from local seed data." : "from MySQL."}</p>
         </div>
-        {role === "admin" && !staffPageRestricted && (
-          <button
-            className="primary-btn record-add-toggle"
-            type="button"
-            aria-expanded={formOpen}
-            onClick={() => formOpen ? closeRecordForm() : openRecordForm()}
-          >
-            {formOpen ? "Close form" : "+ Add record"}
+        <div className="page-heading-actions">
+          <button className="secondary-btn page-back-button" type="button" onClick={() => onNavigate("dashboard")}>
+            <span aria-hidden="true">←</span> Back to dashboard
           </button>
-        )}
+          {role === "admin" && !staffPageRestricted && (
+            <button
+              className="primary-btn record-add-toggle"
+              type="button"
+              aria-expanded={formOpen}
+              onClick={() => formOpen ? closeRecordForm() : openRecordForm()}
+            >
+              {formOpen ? "Close form" : "+ Add record"}
+            </button>
+          )}
+        </div>
       </div>
       <article className="panel table-panel">
         {staffPageRestricted ? (
@@ -925,6 +1144,10 @@ function NotFoundPage({ onHome, onBack }) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(() => {
+    try { return window.localStorage.getItem("lifeline-theme") === "light" ? "light" : "dark"; }
+    catch { return "dark"; }
+  });
   const [initialRoute] = useState(() => parseAppPath(window.location.pathname, managementPageIds));
   const [screen, setScreen] = useState(initialRoute.screen);
   const [loginMode, setLoginMode] = useState("login");
@@ -943,6 +1166,15 @@ export default function App() {
   const userRef = useRef(user);
   screenRef.current = screen;
   userRef.current = user;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { window.localStorage.setItem("lifeline-theme", theme); } catch { /* Theme still works for this session. */ }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme((current) => current === "dark" ? "light" : "dark");
+  }
 
   function setAppRoute(nextScreen, nextPage = activePage, replace = false) {
     const nextPath = getAppPath(nextScreen, nextPage);
@@ -1076,6 +1308,8 @@ export default function App() {
         onRegister={() => { setLoginMode("register"); setAppRoute("login"); }}
         apiStatusError={apiStatusError}
         seedMode={seedDataMode}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
@@ -1144,6 +1378,7 @@ export default function App() {
             <span className="breadcrumb">Pages / <b>{currentPage.label}</b></span>
           </div>
           <div className="profile">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <span className="avatar">A</span>
             <span><b>{user?.fullName ?? "Staff member"}</b><small>{user?.role === "admin" ? "Administrator" : "Blood Bank Staff"}</small></span>
             <button className="logout-button" onClick={handleLogout}>Log out</button>
@@ -1164,6 +1399,7 @@ export default function App() {
               role={user?.role}
               seedMode={seedDataMode}
               onRecordCreated={handleRecordCreated}
+              onNavigate={navigate}
             />}
       </main>
     </>
