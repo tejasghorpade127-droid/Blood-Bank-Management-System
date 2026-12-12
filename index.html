@@ -3,10 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#351b3b" />
+    <meta name="theme-color" content="#351321" />
     <meta name="description" content="Coordinate blood donors, blood bank inventory, requests, and care teams with LifeLine." />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="dark light" />
     <title>LifeLine | Blood Bank Management System</title>
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem("lifeline-theme");
+          var theme = saved === "light" ? "light" : "dark";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root">

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addSeedRecord,
   deleteSeedRecord,
@@ -20,40 +20,78 @@ import { apiRequest } from "./services/api-client.js";
 import ReflectiveCard from "./ReflectiveCard.jsx";
 import CircularCarousel from "./CircularCarousel.jsx";
 import FoldText from "./FoldText.jsx";
+import BrandLogo from "./components/BrandLogo.jsx";
+import AmbientBackdrop from "./components/AmbientBackdrop.jsx";
+import AdminSidebar from "./components/AdminSidebar.jsx";
+import DashboardOverview from "./components/DashboardOverview.jsx";
+import ReportsPage from "./components/ReportsPage.jsx";
+import NotificationsPage from "./components/NotificationsPage.jsx";
+import SettingsPage from "./components/SettingsPage.jsx";
+import DataTableShell from "./components/DataTableShell.jsx";
+import { RecordDetailDrawer, ToastStack } from "./components/SlidingPanels.jsx";
+import { deriveOperationalAlerts } from "./utils/operational-alerts.js";
+import donorsImg from "./assets/how-it-helps/donors.jpg";
+import inventoryImg from "./assets/how-it-helps/inventory.jpg";
+import requestsImg from "./assets/how-it-helps/requests.jpg";
+import coordinationImg from "./assets/how-it-helps/coordination.jpg";
+
+const HOW_IT_HELPS_CARDS = [
+  {
+    id: "donors",
+    category: "DONORS",
+    title: "People at the Heart",
+    description: "Keep donor and care-team records organized in one place.",
+    image: donorsImg,
+    alt: "A blood donor donating blood comfortably at a modern donation center",
+  },
+  {
+    id: "inventory",
+    category: "BLOOD INVENTORY",
+    title: "Know What Is Available",
+    description: "See blood inventory by group and support timely coordination.",
+    image: inventoryImg,
+    alt: "Blood bags neatly organized in a blood bank medical refrigerator",
+  },
+  {
+    id: "requests",
+    category: "BLOOD REQUESTS",
+    title: "Move Care Forward",
+    description: "Keep requests visible so teams can coordinate the next step.",
+    image: requestsImg,
+    alt: "A healthcare professional assisting a patient in a hospital care room",
+  },
+  {
+    id: "coordination",
+    category: "COORDINATION",
+    title: "Keep Teams Aligned",
+    description: "Share donor, inventory, and request updates in one clear view.",
+    image: coordinationImg,
+    alt: "Doctors and healthcare professionals collaborating in a hospital corridor",
+  },
+];
 
 const HeartScene = lazy(() => import("./HeartScene.jsx"));
 const GhostFibers = lazy(() => import("./GhostFibers.jsx"));
 
 const navigation = [
-  { id: "dashboard", label: "Dashboard", icon: "▦", group: "MAIN MENU" },
-  { id: "donors", label: "Donors", icon: "♡", group: "MANAGEMENT" },
-  { id: "recipients", label: "Recipients", icon: "♧" },
-  { id: "hospitals", label: "Hospitals", icon: "⌂" },
-  { id: "blood_banks", label: "Blood Banks", icon: "✚" },
-  { id: "blood_stock", label: "Blood Stock", icon: "▤" },
-  { id: "blood_donation", label: "Donations", icon: "♥" },
+  { id: "dashboard", label: "Dashboard Overview", icon: "▦", group: "MAIN" },
+  { id: "donors", label: "Donor Management", icon: "♡", group: "OPERATIONS" },
+  { id: "blood_stock", label: "Blood Inventory", icon: "▤" },
   { id: "blood_request", label: "Blood Requests", icon: "⇧" },
+  { id: "blood_donation", label: "Donation Management", icon: "♥" },
+  { id: "hospitals", label: "Hospital Management", icon: "⌂" },
+  { id: "recipients", label: "Recipients", icon: "♧", group: "CLINICAL & RECORDS" },
+  { id: "blood_banks", label: "Blood Banks", icon: "✚" },
   { id: "blood_transaction", label: "Transactions", icon: "⇄" },
   { id: "doctors", label: "Doctors", icon: "⚕" },
-  { id: "staff", label: "Staff", icon: "♙" },
   { id: "blood_test", label: "Blood Tests", icon: "☑" },
   { id: "appointment", label: "Appointments", icon: "▣" },
+  { id: "staff", label: "User Management", icon: "♙", group: "ADMINISTRATION", adminOnly: true },
+  { id: "reports", label: "Reports & Analytics", icon: "◔", group: "ADMINISTRATION" },
+  { id: "notifications", label: "Notifications", icon: "🔔" },
+  { id: "settings", label: "Settings", icon: "⚙" },
 ];
 const managementPageIds = new Set(navigation.map((item) => item.id).filter((id) => id !== "dashboard"));
-
-const stats = [
-  { key: "donors", label: "Total Donors", note: "Registered donors", icon: "♡", color: "red" },
-  { key: "banks", label: "Blood Banks", note: "Registered blood banks", icon: "✚", color: "pink" },
-  { key: "units", label: "Blood Units", note: "Non-expired inventory", icon: "▤", color: "orange" },
-  { key: "requests", label: "Blood Requests", note: "Recorded requests", icon: "⇧", color: "purple" },
-];
-
-const quickActions = [
-  { label: "Register Donor", page: "donors" },
-  { label: "Record Donation", page: "blood_donation" },
-  { label: "Add Blood Request", page: "blood_request" },
-  { label: "Schedule Appointment", page: "appointment" },
-];
 
 const capabilitySurface = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%232b0e19'/%3E%3C/svg%3E";
 const capabilityItems = [
@@ -172,13 +210,14 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
 
   return (
     <div className="public-page" ref={landingRef}>
+      <AmbientBackdrop local />
       <div className="landing-particle-flow" aria-hidden="true">
         <Suspense fallback={null}>
           <GhostFibers
             className="landing-ghost-fibers"
-            glowColor={theme === "dark" ? "#8f1d38" : "#a82b46"}
-            lineColor={theme === "dark" ? "#e15a72" : "#b51f3b"}
-            secondaryColor={theme === "dark" ? "#380d1a" : "#edd0d6"}
+            glowColor={theme === "dark" ? "#B98278" : "#C98F9F"}
+            lineColor={theme === "dark" ? "#E8C8BD" : "#4A1D30"}
+            secondaryColor={theme === "dark" ? "#4A1D30" : "#EBD5D7"}
             layers={3}
             waves={1.1}
             twist={1.2}
@@ -200,7 +239,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
       </div>
       <header className="public-header">
         <a className="brand public-brand" href="#home" aria-label="LifeLine home">
-          <span className="brand-icon" aria-hidden="true">✚</span>
+          <BrandLogo theme={theme} />
           <span><strong>LifeLine</strong><small>Blood Bank System</small></span>
         </a>
         <div className="public-header-actions">
@@ -262,10 +301,23 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
         </section>
         <section className="landing-highlights" id="how-it-helps" aria-labelledby="landing-highlights-title">
           <h2 className="landing-highlights-title" id="landing-highlights-title">How LifeLine helps</h2>
-          <article><span className="highlight-icon">♡</span><h2>People at the heart</h2><p>Keep donor and care-team records organized in one place.</p></article>
-          <article><span className="highlight-icon">▤</span><h2>Know what is available</h2><p>See blood inventory by group and support timely coordination.</p></article>
-          <article><span className="highlight-icon">⇧</span><h2>Move care forward</h2><p>Keep requests visible so teams can coordinate the next step.</p></article>
-          <article><span className="highlight-icon">↻</span><h2>Keep teams aligned</h2><p>Share donor, inventory, and request updates in one clear view.</p></article>
+          {HOW_IT_HELPS_CARDS.map((card) => (
+            <article className="ll-helps-card" key={card.id}>
+              <img
+                src={card.image}
+                alt={card.alt}
+                className="ll-helps-card-img"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="ll-helps-card-overlay" aria-hidden="true" />
+              <div className="ll-helps-card-content">
+                <span className="ll-helps-card-category">{card.category}</span>
+                <h3>{card.title}</h3>
+                <p>{card.description}</p>
+              </div>
+            </article>
+          ))}
         </section>
         <section className="landing-donation" aria-labelledby="donation-title">
           <div className="donation-copy">
@@ -388,7 +440,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
               speed={8}
               pauseOnHover
               depthFade={0.42}
-              fadeColor={theme === "dark" ? "#18070d" : "#f3f0e8"}
+              fadeColor={theme === "dark" ? "#210a14" : "#F6EFE7"}
               cornerRadius={18}
             />
           </div>
@@ -400,16 +452,16 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
             <p>Bring related records together so staff can follow routine coordination from one stage to the next.</p>
           </div>
           <div className="workflow-steps">
-            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#ff7184" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#B98278" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
               <span className="workflow-number">01</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 11-8.8 11s-8.8-5.9-8.8-11a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" /></svg></div><h3>Connect people</h3><p>Start with donor, hospital, doctor, and staff information that teams can find when they need it.</p>
             </ReflectiveCard>
-            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#69d3c6" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#C98F9F" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
               <span className="workflow-number">02</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></div><h3>Record activity</h3><p>Keep donation, blood test, and appointment details organized alongside the relevant records.</p>
             </ReflectiveCard>
-            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#f6a38b" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#E8C8BD" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
               <span className="workflow-number">03</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></div><h3>Coordinate requests</h3><p>Review requests, inventory, and transactions to help staff manage the next action.</p>
             </ReflectiveCard>
-            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#82bddb" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
+            <ReflectiveCard className="workflow-reflective-card" width="100%" height={275} radius={22} theme={theme} tint="#D4A59A" metalness={0.82} roughness={0.3} blurStrength={6} grayscale={0.12} warp={0.72} shine={1} bevel={3} glare={0.58} tiltStrength={12} intro>
               <span className="workflow-number">04</span><div className="workflow-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /><circle cx="12" cy="12" r="10" /></svg></div><h3>Follow through</h3><p>Keep appointments and test records visible as care needs move forward.</p>
             </ReflectiveCard>
           </div>
@@ -472,7 +524,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
   );
 }
 
-function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedMode, adminCredentials, sessionExpired }) {
+function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedMode, adminCredentials, sessionExpired, theme, onToggleTheme }) {
   const [mode, setMode] = useState(initialMode);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -529,10 +581,14 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
 
   return (
     <main className="login-page">
-      <button className="login-back" onClick={onBack}>← Back to home</button>
-      <section className="login-card">
+      <AmbientBackdrop />
+      <div className="login-topbar">
+        <button className="login-back" onClick={onBack}>← Back to home</button>
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </div>
+      <section className="login-card ll-glass-hero">
         <div className="login-brand">
-          <span className="brand-icon" aria-hidden="true">✚</span>
+          <BrandLogo theme={theme} />
           <span><strong>LifeLine</strong><small>Blood Bank System</small></span>
         </div>
         <p className="eyebrow">{mode === "register" ? "STAFF ACCESS REQUEST" : "STAFF PORTAL"}</p>
@@ -618,176 +674,9 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
   );
 }
 
-function Dashboard({ onNavigate, dashboardData, dashboardLoading, dashboardError, seedMode, user }) {
-  const maxUnits = Math.max(1, ...(dashboardData?.stock ?? []).map((item) => Number(item.units)));
-  const firstName = user?.fullName?.trim().split(/\s+/)[0] || "there";
-  const greetingName = user?.role === "admin" ? "ADMINISTRATOR" : firstName.toUpperCase();
-  const stockCount = dashboardLoading ? "…" : dashboardData?.stats?.units ?? "—";
-  const formatCount = (value) => Number(value ?? 0).toLocaleString();
-  const overviewSummary = dashboardLoading
-    ? "Refreshing your donor, inventory, and request summary…"
-    : dashboardData
-      ? `${formatCount(dashboardData.stats.donors)} donor records · ${formatCount(dashboardData.stats.banks)} blood banks · ${formatCount(dashboardData.stats.requests)} blood request records`
-      : "Monitor donor registrations, available inventory, and blood requests in one place.";
-  return (
-    <section className="page active dashboard-page">
-      <div className="dashboard-hero">
-        <div className="dashboard-hero-copy">
-          <p className="dashboard-kicker">WELCOME BACK, {greetingName}</p>
-          <h1>Care in motion.<br /><span>Clarity at a glance.</span></h1>
-          <p>Coordinate donors, blood inventory, and care requests from one connected workspace.</p>
-          <div className="dashboard-hero-meta">
-            <span className="system-pill"><i />{seedMode ? "Offline workspace" : "Connected workspace"}</span>
-            <span className="dashboard-date">
-              {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date())}
-            </span>
-          </div>
-        </div>
-        <div className="dashboard-inventory-card">
-          <span className="inventory-card-icon" aria-hidden="true">✚</span>
-          <span className="inventory-card-label">BLOOD UNITS</span>
-          <strong>{stockCount}</strong>
-          <small>Non-expired inventory</small>
-          <button onClick={() => onNavigate("blood_stock")}>View inventory <span aria-hidden="true">→</span></button>
-        </div>
-      </div>
 
-      <div className="dashboard-section-heading">
-        <div>
-          <p className="dashboard-section-eyebrow">NETWORK SNAPSHOT</p>
-          <h2>Operations at a glance</h2>
-          <p>{overviewSummary}</p>
-        </div>
-        <span className="dashboard-groups-chip">
-          <span aria-hidden="true">✚</span>
-          {dashboardLoading ? "Updating inventory" : `${dashboardData?.stock?.length ?? 0} blood groups tracked`}
-        </span>
-      </div>
 
-      <div className="stats-grid">
-        {stats.map((stat) => (
-          <button className={`stat-card stat-${stat.color}`} key={stat.label} type="button" onClick={() => onNavigate(({ donors: "donors", banks: "blood_banks", units: "blood_stock", requests: "blood_request" })[stat.key])} aria-label={`Open ${stat.label.toLowerCase()} records`}>
-            <div className="stat-top">
-              <span>{stat.label}</span>
-              <span className={`stat-icon ${stat.color}`} aria-hidden="true">{stat.icon}</span>
-            </div>
-            <h2>{dashboardLoading ? "…" : dashboardData?.stats?.[stat.key] ?? "—"}</h2>
-            <small className={stat.label === "Total Donors" ? "positive" : ""}>{stat.note}</small>
-          </button>
-        ))}
-      </div>
-
-      <div className="content-grid">
-        <article className="panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Blood Stock Overview</h3>
-              <p className="muted">Non-expired inventory by blood group</p>
-            </div>
-            <span className="tag">Inventory</span>
-          </div>
-          <div className="stock-list">
-            {(dashboardData?.stock ?? []).map((stock, stockIndex) => {
-              const group = stock.group ?? stock.bloodGroup;
-              return (
-                <div
-                  className="stock-row"
-                  key={group}
-                  style={{ animationDelay: `${Math.min(stockIndex * 90, 540)}ms` }}
-                  onPointerMove={(event) => {
-                    const bounds = event.currentTarget.getBoundingClientRect();
-                    const tilt = ((event.clientX - bounds.left) / bounds.width - 0.5) * 14;
-                    event.currentTarget.style.setProperty("--liquid-tilt", `${tilt.toFixed(1)}deg`);
-                  }}
-                  onPointerLeave={(event) => event.currentTarget.style.setProperty("--liquid-tilt", "0deg")}
-                >
-                  <b>{group}</b>
-                  <div className="stock-visual">
-                    <span className="stock-bottle" aria-hidden="true" title={`${stock.units} units`}>
-                      <i style={{ height: `${(Number(stock.units) / maxUnits) * 100}%` }} />
-                    </span>
-                  </div>
-                  <strong>{stock.units} units</strong>
-                </div>
-              );
-            })}
-            {!dashboardLoading && dashboardData?.stock?.length === 0 && (
-              <p className="empty-note">{seedMode ? "No local blood stock seed records are available." : "No blood stock records. Import the application tables and check the API configuration."}</p>
-            )}
-          </div>
-          <p className="stock-footnote">Inventory totals exclude expired units. Bars compare each group with the highest available stock.</p>
-        </article>
-
-        <article className="panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Quick Actions</h3>
-              <p className="muted">Common tasks for your care team</p>
-            </div>
-          </div>
-          <div className="quick-actions">
-            {quickActions.map((action) => (
-              <button key={action.page} onClick={() => onNavigate(action.page)}>
-                <span className="quick-action-icon" aria-hidden="true">
-                  {navigation.find((item) => item.id === action.page)?.icon ?? "+"}
-                </span>
-                <span>{action.label}</span>
-                <span className="quick-action-arrow" aria-hidden="true">↗</span>
-              </button>
-            ))}
-          </div>
-        </article>
-      </div>
-
-      <article className="panel recent-panel">
-        <div className="panel-heading">
-          <div>
-            <h3>Recent Donors</h3>
-            <p className="muted">{seedMode ? "Latest donor records from local seed data" : "Latest donor records from your connected database"}</p>
-          </div>
-          {dashboardData && <span className="recent-count-chip">{dashboardData.recentDonors.length} recent records</span>}
-          <button className="text-button" onClick={() => onNavigate("donors")}>View all →</button>
-        </div>
-        {dashboardError && <p className="data-error" role="alert">{dashboardError}</p>}
-        {dashboardLoading ? (
-          <p className="empty-note">Loading records from MySQL…</p>
-        ) : dashboardData ? (
-          dashboardData.recentDonors.length > 0
-            ? <DonorTable rows={dashboardData.recentDonors} />
-            : <p className="empty-note">{seedMode ? "No local donor seed records are available." : "No donor records. Import the application tables and check the API configuration."}</p>
-        ) : (
-          <p className="empty-note">Dashboard data is unavailable.</p>
-        )}
-      </article>
-      <p className="footnote">{seedMode ? "Sample records are bundled locally for offline use." : "Live records from the Blood Bank Management System database."}</p>
-    </section>
-  );
-}
-
-function DonorTable({ rows }) {
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr><th>DONOR</th><th>BLOOD GROUP</th><th>CITY</th><th>PHONE</th><th>STATUS</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((donor, rowIndex) => (
-            <tr key={donor.phone} style={{ animationDelay: `${Math.min(rowIndex * 45, 900)}ms` }}>
-              <td><span className="person"><span className="mini-avatar">{donor.name[0]}</span>{donor.name}</span></td>
-              <td>{donor.bloodGroup}</td>
-              <td>{donor.city}</td>
-              <td>{donor.phone}</td>
-              <td><span className="status">Registered</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function RecordsTable({ columns, rows, onEdit, onDelete }) {
+function RecordsTable({ columns, rows, onEdit, onDelete, onSelect }) {
   return (
     <div className="table-wrap">
       <table>
@@ -796,11 +685,16 @@ function RecordsTable({ columns, rows, onEdit, onDelete }) {
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={row.id ?? rowIndex} style={{ animationDelay: `${Math.min(rowIndex * 45, 900)}ms` }}>
+            <tr
+              key={row.id ?? rowIndex}
+              className={onSelect ? "ll-clickable-row" : undefined}
+              style={{ animationDelay: `${Math.min(rowIndex * 45, 900)}ms` }}
+              onClick={onSelect ? () => onSelect(row) : undefined}
+            >
               {columns.map((column) => (
                 <td key={column.key}>{row[column.key] ?? "—"}</td>
               ))}
-              {onEdit && <td className="local-record-actions">
+              {onEdit && <td className="local-record-actions" onClick={(event) => event.stopPropagation()}>
                 <button type="button" onClick={() => onEdit(row)}>Edit</button>
                 <button type="button" onClick={() => onDelete(row)}>Delete</button>
               </td>}
@@ -879,8 +773,9 @@ function StaffApprovals({ seedMode }) {
   );
 }
 
-function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
+function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate, onNotify }) {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [columns, setColumns] = useState([]);
   const [fields, setFields] = useState([]);
   const [records, setRecords] = useState([]);
@@ -889,10 +784,18 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
   const [notice, setNotice] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState(null);
+  const [selectedRecord, setSelectedRecord] = useState(null);
   const [formValues, setFormValues] = useState({});
   const [saving, setSaving] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const staffPageRestricted = item.id === "staff" && role !== "admin";
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, seedMode ? 0 : 180);
+    return () => window.clearTimeout(timer);
+  }, [search, seedMode]);
 
   useEffect(() => {
     if (staffPageRestricted) return undefined;
@@ -901,7 +804,7 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
     setError("");
     if (seedMode) {
       try {
-        const result = getSeedRecords(item.id, search);
+        const result = getSeedRecords(item.id, debouncedSearch);
         setColumns(result.columns);
         setFields(getSeedFields(item.id));
         setRecords(result.rows);
@@ -913,7 +816,7 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
       return () => { active = false; };
     }
 
-    apiRequest(`${API_ENDPOINTS.records(item.id)}?search=${encodeURIComponent(search)}`)
+    apiRequest(`${API_ENDPOINTS.records(item.id)}?search=${encodeURIComponent(debouncedSearch)}`)
       .then((result) => {
         if (active) {
           setColumns(result.columns);
@@ -928,7 +831,7 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [item.id, role, search, staffPageRestricted, seedMode, refreshVersion]);
+  }, [item.id, role, debouncedSearch, staffPageRestricted, seedMode, refreshVersion]);
 
   function openRecordForm() {
     setError("");
@@ -963,16 +866,26 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
         if (editingRecordId === null) {
           addSeedRecord(item.id, values);
           setNotice("Record added to this browser’s offline data.");
+          onNotify?.(`${item.label} record added.`);
         } else {
           updateSeedRecord(item.id, editingRecordId, values);
           setNotice("Local demo record updated.");
+          onNotify?.(`${item.label} record updated.`);
         }
-      } else {
+      } else if (editingRecordId === null) {
         const result = await apiRequest(API_ENDPOINTS.records(item.id), {
           method: "POST",
           body: JSON.stringify(values),
         });
         setNotice(result.message);
+        onNotify?.(result.message || `${item.label} record saved.`);
+      } else {
+        const result = await apiRequest(API_ENDPOINTS.recordItem(item.id, editingRecordId), {
+          method: "PATCH",
+          body: JSON.stringify(values),
+        });
+        setNotice(result.message);
+        onNotify?.(result.message || `${item.label} record updated.`);
       }
       setFormOpen(false);
       setFormValues({});
@@ -986,13 +899,49 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
     }
   }
 
-  function removeLocalRecord(row) {
-    if (!window.confirm(`Delete this local demo ${item.label.toLowerCase()} record?`)) return;
+  async function removeRecord(row) {
+    if (!window.confirm(`Delete this ${item.label.toLowerCase()} record?`)) return;
     setError("");
     setNotice("");
     try {
-      deleteSeedRecord(item.id, row.id);
-      setNotice("Local demo record deleted.");
+      if (seedMode) {
+        deleteSeedRecord(item.id, row.id);
+        setNotice("Local demo record deleted.");
+      } else {
+        const result = await apiRequest(API_ENDPOINTS.recordItem(item.id, row.id), { method: "DELETE" });
+        setNotice(result.message || "Record deleted.");
+      }
+      onNotify?.(`${item.label} record deleted.`);
+      setRefreshVersion((current) => current + 1);
+      onRecordCreated();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function updateRequestStatus(row, nextStatus) {
+    setError("");
+    setNotice("");
+    try {
+      const payload = {
+        recipientId: row.recipientId,
+        hospitalId: row.hospitalId,
+        bloodGroup: row.bloodGroup,
+        requestDate: row.requestDate ? String(row.requestDate).slice(0, 10) : undefined,
+        priority: row.priority,
+        status: nextStatus,
+      };
+      if (seedMode) {
+        updateSeedRecord(item.id, row.id, payload);
+      } else {
+        await apiRequest(API_ENDPOINTS.recordItem(item.id, row.id), {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      }
+      const msg = `Request #${row.id} marked ${nextStatus}.`;
+      setNotice(msg);
+      onNotify?.(msg);
       setRefreshVersion((current) => current + 1);
       onRecordCreated();
     } catch (requestError) {
@@ -1090,46 +1039,73 @@ function ManagementPage({ item, role, seedMode, onRecordCreated, onNavigate }) {
                 </div>
               </form>
             )}
-            <div className="toolbar">
-              <input
-                type="search"
-                aria-label={`Search ${item.label.toLowerCase()}`}
-                placeholder={`Search ${item.label.toLowerCase()}...`}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <span className="record-count">{loading ? "Loading…" : `${records.length} records`}</span>
-            </div>
             {error && <p className="data-error" role="alert">{error}</p>}
-            {!error && records.length > 0 && (
-              <RecordsTable
+            {loading ? (
+              <div className="empty-note">Loading {item.label.toLowerCase()}…</div>
+            ) : !error && (
+              <DataTableShell
                 columns={columns}
                 rows={records}
-                onEdit={seedMode && role === "admin" ? openEditForm : undefined}
-                onDelete={seedMode && role === "admin" ? removeLocalRecord : undefined}
-              />
-            )}
-            {!loading && !error && records.length === 0 && (
-              <div className="empty-note">
-                {search
+                search={search}
+                onSearchChange={setSearch}
+                searchPlaceholder={`Search ${item.label.toLowerCase()}...`}
+                filterKeys={["bloodGroup", "city", "status", "priority", "componentType", "role", "purpose"]}
+                defaultPageSize={10}
+                exportFilename={`lifeline-${item.id}.csv`}
+                emptyMessage={search
                   ? "No records match that search."
                   : seedMode
                     ? `No local ${item.label.toLowerCase()} seed records are available.`
                     : `No ${item.label.toLowerCase()} found. Check the MySQL tables and API configuration.`}
-              </div>
+                onSelectRow={setSelectedRecord}
+                onEditRow={role === "admin" ? openEditForm : undefined}
+                onDeleteRow={role === "admin" ? removeRecord : undefined}
+                extraRowActions={role === "admin" && item.id === "blood_request"
+                  ? (row) => String(row.status).toLowerCase() === "pending" && (
+                    <>
+                      <button type="button" onClick={() => updateRequestStatus(row, "Done")}>Approve</button>
+                      <button type="button" className="ll-btn-danger" onClick={() => updateRequestStatus(row, "Rejected")}>Reject</button>
+                    </>
+                  )
+                  : undefined}
+              />
             )}
           </>
         )}
       </article>
       <p className="footnote">{seedMode ? "Sample records are bundled locally for offline use." : "Data shown here is read from the MySQL database."}</p>
+      <RecordDetailDrawer
+        open={Boolean(selectedRecord)}
+        eyebrow={`${item.label.toUpperCase()} RECORD`}
+        title={selectedRecord ? String(selectedRecord[columns[0]?.key] ?? `${item.label} #${selectedRecord.id ?? ""}`) : ""}
+        fields={selectedRecord ? columns.map((col) => ({ label: col.label, value: selectedRecord[col.key] })) : []}
+        onClose={() => setSelectedRecord(null)}
+        footerActions={role === "admin" && selectedRecord ? (
+          <button
+            className="primary-btn"
+            type="button"
+            onClick={() => {
+              const row = selectedRecord;
+              setSelectedRecord(null);
+              openEditForm(row);
+            }}
+          >
+            Edit record
+          </button>
+        ) : null}
+      />
     </section>
   );
 }
 
-function NotFoundPage({ onHome, onBack }) {
+function NotFoundPage({ onHome, onBack, theme, onToggleTheme }) {
   return (
     <main className="not-found-page">
-      <section className="not-found-card">
+      <AmbientBackdrop />
+      <section className="not-found-card ll-glass-hero">
+        <div className="not-found-topbar">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
         <span className="not-found-code">404</span>
         <p className="eyebrow">PAGE NOT FOUND</p>
         <h1>This page is outside the care network.</h1>
@@ -1154,6 +1130,10 @@ export default function App() {
   const [activePage, setActivePage] = useState(initialRoute.page);
   const [notFound, setNotFound] = useState(initialRoute.notFound);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem("lifeline-sidebar-collapsed") === "true"; }
+    catch { return false; }
+  });
   const [user, setUser] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
@@ -1161,7 +1141,9 @@ export default function App() {
   const [dashboardError, setDashboardError] = useState("");
   const [apiStatusError, setApiStatusError] = useState("");
   const [dashboardRefresh, setDashboardRefresh] = useState(0);
+  const [toasts, setToasts] = useState([]);
   const currentPage = navigation.find((item) => item.id === activePage) ?? navigation[0];
+  const alertCount = useMemo(() => deriveOperationalAlerts(dashboardData).length, [dashboardData]);
   const screenRef = useRef(screen);
   const userRef = useRef(user);
   screenRef.current = screen;
@@ -1169,14 +1151,37 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
     try { window.localStorage.setItem("lifeline-theme", theme); } catch { /* Theme still works for this session. */ }
   }, [theme]);
 
-  function toggleTheme() {
-    setTheme((current) => current === "dark" ? "light" : "dark");
-  }
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem("lifeline-sidebar-collapsed", String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
-  function setAppRoute(nextScreen, nextPage = activePage, replace = false) {
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  const pushToast = useCallback((message) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((current) => [...current.slice(-2), { id, message }]);
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((item) => item.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => current === "dark" ? "light" : "dark");
+  }, []);
+
+  const setAppRoute = useCallback((nextScreen, nextPage = activePage, replace = false) => {
     const nextPath = getAppPath(nextScreen, nextPage);
     if (window.location.pathname !== nextPath) {
       const historyMethod = replace ? "replaceState" : "pushState";
@@ -1186,7 +1191,7 @@ export default function App() {
     setNotFound(false);
     setScreen(nextScreen);
     setActivePage(nextPage);
-  }
+  }, [activePage]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -1283,11 +1288,11 @@ export default function App() {
     setAppRoute("dashboard", "dashboard");
   }
 
-  function handleRecordCreated() {
+  const handleRecordCreated = useCallback(() => {
     setDashboardRefresh((current) => current + 1);
-  }
+  }, []);
 
-  async function handleLogout() {
+  const handleLogout = useCallback(async () => {
     try {
       if (seedDataMode) logoutSeedUser();
       else await apiRequest(API_ENDPOINTS.auth.logout, { method: "POST" });
@@ -1297,9 +1302,10 @@ export default function App() {
       setUser(null);
       setSessionExpired(false);
       setDashboardData(null);
+      setMenuOpen(false);
       setAppRoute("landing", "dashboard");
     }
-  }
+  }, [setAppRoute]);
 
   if (screen === "landing") {
     return (
@@ -1324,51 +1330,53 @@ export default function App() {
         seedMode={seedDataMode}
         adminCredentials={seedAdminCredentials}
         sessionExpired={sessionExpired}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
 
   if (notFound || screen === "not-found") {
-    return <NotFoundPage onHome={() => setAppRoute("landing", "dashboard", true)} onBack={() => window.history.back()} />;
+    return (
+      <NotFoundPage
+        onHome={() => setAppRoute("landing", "dashboard", true)}
+        onBack={() => window.history.back()}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
-  function navigate(page) {
+  const navigate = useCallback((page) => {
     setAppRoute("dashboard", page);
     setMenuOpen(false);
-  }
+  }, [setAppRoute]);
 
   return (
-    <>
-      <aside className={`sidebar app-sidebar${menuOpen ? " open" : ""}`}>
-        <div className="brand">
-          <span className="brand-icon" aria-hidden="true">✚</span>
-          <div><strong>LifeLine</strong><small>Blood Bank System</small></div>
-        </div>
-        {navigation.map((item) => (
-          <React.Fragment key={item.id}>
-            {item.group && <p className="menu-label">{item.group}</p>}
-            <button
-              className={`nav-link${activePage === item.id ? " active" : ""}`}
-              aria-current={activePage === item.id ? "page" : undefined}
-              onClick={() => navigate(item.id)}
-            >
-              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-              <span>{item.label}</span>
-            </button>
-          </React.Fragment>
-        ))}
-        <div className="sidebar-bottom">
-          <span className="sidebar-status"><i />SYSTEM STATUS</span>
-          <b>{seedDataMode ? "Offline seed data" : "MySQL connected"}</b>
-        </div>
-      </aside>
-      {menuOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
+    <div className={`app-shell${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+      <AdminSidebar
+        navigation={navigation}
+        activePage={activePage}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
+        menuOpen={menuOpen}
+        onCloseMenu={closeMenu}
+        onNavigate={navigate}
+        onLogout={handleLogout}
+        user={user}
+        theme={theme}
+        seedMode={seedDataMode}
+        alertCount={alertCount}
+      />
 
-      <main className={`main${activePage === "dashboard" ? " dashboard-shell" : ""}`}>
+      <main className={`main${activePage === "dashboard" ? " dashboard-shell" : " management-shell"}${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+        <AmbientBackdrop showWave={false} staticMode />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <header className="topbar">
-          <div>
+          <div className="topbar-left">
             <button
               className="menu-toggle"
+              type="button"
               aria-label={menuOpen ? "Close navigation" : "Open navigation"}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
@@ -1378,30 +1386,66 @@ export default function App() {
             <span className="breadcrumb">Pages / <b>{currentPage.label}</b></span>
           </div>
           <div className="profile">
+            <button
+              type="button"
+              className="topbar-notif-btn"
+              onClick={() => navigate("notifications")}
+              aria-label={`Notifications (${alertCount} active)`}
+              title="Notifications"
+            >
+              <span aria-hidden="true">🔔</span>
+              {alertCount > 0 && <span className="topbar-notif-dot">{alertCount}</span>}
+            </button>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <span className="avatar">A</span>
-            <span><b>{user?.fullName ?? "Staff member"}</b><small>{user?.role === "admin" ? "Administrator" : "Blood Bank Staff"}</small></span>
-            <button className="logout-button" onClick={handleLogout}>Log out</button>
+            <span className="avatar">{(user?.fullName?.[0] || "A").toUpperCase()}</span>
+            <span className="profile-meta"><b>{user?.fullName ?? "Staff member"}</b><small>{user?.role === "admin" ? "Administrator" : "Blood Bank Staff"}</small></span>
+            <button className="logout-button" type="button" onClick={handleLogout}>Log out</button>
           </div>
         </header>
-        {activePage === "dashboard"
-          ? <Dashboard
-              onNavigate={navigate}
-              dashboardData={dashboardData}
-              dashboardLoading={dashboardLoading}
-              dashboardError={dashboardError}
-              seedMode={seedDataMode}
-              user={user}
-            />
-          : <ManagementPage
-              key={activePage}
-              item={currentPage}
-              role={user?.role}
-              seedMode={seedDataMode}
-              onRecordCreated={handleRecordCreated}
-              onNavigate={navigate}
-            />}
+        {activePage === "dashboard" ? (
+          <DashboardOverview
+            onNavigate={navigate}
+            dashboardData={dashboardData}
+            dashboardLoading={dashboardLoading}
+            dashboardError={dashboardError}
+            seedMode={seedDataMode}
+            user={user}
+          />
+        ) : activePage === "reports" ? (
+          <ReportsPage
+            dashboardData={dashboardData}
+            dashboardLoading={dashboardLoading}
+            onNavigate={navigate}
+            onNotify={pushToast}
+          />
+        ) : activePage === "notifications" ? (
+          <NotificationsPage
+            dashboardData={dashboardData}
+            dashboardLoading={dashboardLoading}
+            onNavigate={navigate}
+          />
+        ) : activePage === "settings" ? (
+          <SettingsPage
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={toggleSidebarCollapsed}
+            user={user}
+            seedMode={seedDataMode}
+            onNavigate={navigate}
+          />
+        ) : (
+          <ManagementPage
+            key={activePage}
+            item={currentPage}
+            role={user?.role}
+            seedMode={seedDataMode}
+            onRecordCreated={handleRecordCreated}
+            onNavigate={navigate}
+            onNotify={pushToast}
+          />
+        )}
       </main>
-    </>
+    </div>
   );
 }

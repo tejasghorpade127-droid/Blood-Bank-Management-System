@@ -344,24 +344,109 @@ export function getSeedRecords(page, search = "") {
   return { columns: table.columns, rows, fields: getSeedFields(page) };
 }
 
+const ALL_BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
+function getSeedStockStatus(units) {
+  if (units <= 0) return "Out of Stock";
+  if (units <= 5) return "Critical";
+  if (units <= 14) return "Low";
+  return "Healthy";
+}
+
 export function getSeedDashboard() {
   const currentDate = dateOffset(0);
-  const validStock = getTableRows("blood_stock").filter((row) => row.expiryDate >= currentDate);
-  const totalsByGroup = new Map();
-  validStock.forEach((row) => {
-    totalsByGroup.set(row.bloodGroup, (totalsByGroup.get(row.bloodGroup) ?? 0) + Number(row.unitsAvailable));
+  const soonDate = dateOffset(14);
+  const allStock = getTableRows("blood_stock");
+  const validStock = allStock.filter((row) => !row.expiryDate || row.expiryDate >= currentDate);
+  const expiringStock = validStock.filter((row) => row.expiryDate && row.expiryDate <= soonDate);
+
+  const stock = ALL_BLOOD_GROUPS.map((group) => {
+    const groupAll = allStock.filter((row) => row.bloodGroup === group);
+    const groupValid = validStock.filter((row) => row.bloodGroup === group);
+    const groupExpiring = expiringStock.filter((row) => row.bloodGroup === group);
+    const units = groupValid.reduce((sum, row) => sum + Number(row.unitsAvailable || 0), 0);
+    const totalStored = groupAll.reduce((sum, row) => sum + Number(row.unitsAvailable || 0), 0);
+    const expiringSoon = groupExpiring.reduce((sum, row) => sum + Number(row.unitsAvailable || 0), 0);
+    const lastUpdated = groupAll
+      .map((row) => row.collectionDate)
+      .filter(Boolean)
+      .sort()
+      .at(-1) ?? null;
+
+    return {
+      group,
+      bloodGroup: group,
+      units,
+      totalStored,
+      expiringSoon,
+      lastUpdated,
+      status: getSeedStockStatus(units),
+    };
   });
+
   const allDonors = getTableRows("donors");
-  const donors = [...allDonors].sort((a, b) => b.id - a.id).slice(0, 5);
+  const donors = [...allDonors].sort((a, b) => b.id - a.id).slice(0, 12);
+  const allRequests = getTableRows("blood_request");
+  const allDonations = getTableRows("blood_donation");
+
+  const monthMap = new Map();
+  allDonations.forEach((d) => {
+    if (!d.donationDate) return;
+    const month = String(d.donationDate).slice(0, 7);
+    const existing = monthMap.get(month) ?? { month, donations: 0, volumeMl: 0 };
+    existing.donations += 1;
+    existing.volumeMl += Number(d.quantity || 0);
+    monthMap.set(month, existing);
+  });
+
+  const statusMap = new Map();
+  allRequests.forEach((r) => {
+    const status = r.status || "Pending";
+    statusMap.set(status, (statusMap.get(status) ?? 0) + 1);
+  });
+
+  const recentActivity = [
+    ...donors.slice(0, 3).map((d) => ({
+      id: `donor-${d.id}`,
+      type: "donor",
+      title: `Donor registered: ${d.name}`,
+      meta: `${d.bloodGroup} · ${d.city}`,
+      date: null,
+    })),
+    ...[...allDonations].sort((a, b) => b.id - a.id).slice(0, 3).map((d) => ({
+      id: `donation-${d.id}`,
+      type: "donation",
+      title: `Donation #${d.id} (${d.bloodGroup})`,
+      meta: `Status: ${d.status ?? "Recorded"}`,
+      date: d.donationDate ?? null,
+    })),
+    ...[...allRequests].sort((a, b) => b.id - a.id).slice(0, 3).map((r) => ({
+      id: `request-${r.id}`,
+      type: "request",
+      title: `Request #${r.id} (${r.bloodGroup})`,
+      meta: `${r.priority ?? "Normal"} · ${r.status ?? "Pending"}`,
+      date: r.requestDate ?? null,
+    })),
+  ].slice(0, 8);
+
   return {
     stats: {
       donors: allDonors.length,
       banks: getTableRows("blood_banks").length,
       units: validStock.reduce((total, row) => total + Number(row.unitsAvailable), 0),
-      requests: getTableRows("blood_request").length,
+      requests: allRequests.length,
+      pendingRequests: allRequests.filter((r) => String(r.status).toLowerCase() === "pending").length,
+      completedDonations: allDonations.filter((d) => ["done", "completed"].includes(String(d.status).toLowerCase())).length,
+      expiringUnits: expiringStock.reduce((total, row) => total + Number(row.unitsAvailable), 0),
+      criticalGroups: stock.filter((item) => item.units <= 5).length,
     },
-    stock: Array.from(totalsByGroup, ([group, units]) => ({ group, units })),
+    stock,
     recentDonors: donors,
+    analytics: {
+      monthlyDonations: Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month)),
+      requestsByStatus: Array.from(statusMap, ([status, count]) => ({ status, count })),
+      recentActivity,
+    },
   };
 }
 
