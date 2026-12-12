@@ -28,12 +28,94 @@ import ReportsPage from "./components/ReportsPage.jsx";
 import NotificationsPage from "./components/NotificationsPage.jsx";
 import SettingsPage from "./components/SettingsPage.jsx";
 import DataTableShell from "./components/DataTableShell.jsx";
+import BloodDonationAwareness from "./components/BloodDonationAwareness.jsx";
+import HeroSlideshow from "./components/HeroSlideshow.jsx";
 import { RecordDetailDrawer, ToastStack } from "./components/SlidingPanels.jsx";
 import { deriveOperationalAlerts } from "./utils/operational-alerts.js";
 import donorsImg from "./assets/how-it-helps/donors.jpg";
 import inventoryImg from "./assets/how-it-helps/inventory.jpg";
 import requestsImg from "./assets/how-it-helps/requests.jpg";
 import coordinationImg from "./assets/how-it-helps/coordination.jpg";
+import slideBloodDonation from "./assets/slideshow/blood-donation.jpg";
+import slideBloodTransfusion from "./assets/slideshow/blood-transfusion.jpg";
+import slideBloodBags from "./assets/slideshow/blood-bags-equipment.jpg";
+import slideDoctorsPatients from "./assets/slideshow/doctors-helping-patients.jpg";
+import slideDonationCamp from "./assets/slideshow/blood-donation-camp.jpg";
+import slideBloodCollection from "./assets/slideshow/blood-collection-process.jpg";
+
+const HERO_SLIDES = [
+  {
+    id: "hero-be-someones-lifeline",
+    heading: "Be Someone's Lifeline",
+    description: "Your single donation can bring hope and save lives.",
+    src: slideBloodCollection,
+    alt: "Medical professional preparing sterile blood collection equipment during a donation",
+  },
+  {
+    id: "hero-every-drop-matters",
+    heading: "Every Drop Matters",
+    description: "A small act of kindness can make a big difference.",
+    src: slideBloodBags,
+    alt: "Sterile blood bags and temperature-controlled medical monitoring equipment",
+  },
+  {
+    id: "hero-donate-blood-spread-hope",
+    heading: "Donate Blood, Spread Hope",
+    description: "Help patients get the blood they need during critical moments.",
+    src: slideBloodTransfusion,
+    alt: "Blood transfusion setup beside a patient care bed in a modern hospital",
+  },
+  {
+    id: "hero-together-we-save-lives",
+    heading: "Together We Save Lives",
+    description: "Connect donors, hospitals, and blood banks through one platform.",
+    src: slideDoctorsPatients,
+    alt: "Doctors and healthcare professionals supporting a patient in a hospital ward",
+  },
+];
+
+const AWARENESS_SLIDES = [
+  {
+    id: "every-drop-counts",
+    title: "Every Drop Counts",
+    description:
+      "Your one donation can make a difference in someone's life. Donate blood today and become someone's reason to smile tomorrow.",
+    src: slideDonationCamp,
+    alt: "People donating blood comfortably at a community blood donation camp",
+  },
+  {
+    id: "be-someones-lifeline",
+    title: "Be Someone's Lifeline",
+    description:
+      "Every day, patients need blood during surgeries, emergencies, and medical treatments. Your contribution can help save lives.",
+    src: slideBloodBags,
+    alt: "Close-up of sterile blood bags and temperature-controlled blood bank equipment",
+  },
+  {
+    id: "donate-blood-spread-hope",
+    title: "Donate Blood, Spread Hope",
+    description:
+      "A small act of kindness can bring hope to families and patients. Step forward and make blood donation a habit.",
+    src: slideBloodCollection,
+    alt: "Medical professionals carefully collecting blood using sterile collection equipment",
+  },
+  {
+    id: "every-blood-group-matters",
+    title: "Every Blood Group Matters",
+    description:
+      "Whether A+, B+, O+, AB+ or any other blood group, every donation is valuable and can help someone in need.",
+    src: slideDoctorsPatients,
+    alt: "Healthcare professionals consulting with and helping a patient in a bright ward",
+  },
+  {
+    id: "give-blood-give-life",
+    title: "Give Blood, Give Life",
+    description:
+      "Blood cannot be manufactured. It can only come from generous donors like you. Your donation matters.",
+    src: slideBloodDonation,
+    alt: "A voluntary donor seated in a clinic during a blood donation awareness drive",
+  },
+];
 
 const HOW_IT_HELPS_CARDS = [
   {
@@ -70,7 +152,6 @@ const HOW_IT_HELPS_CARDS = [
   },
 ];
 
-const HeartScene = lazy(() => import("./HeartScene.jsx"));
 const GhostFibers = lazy(() => import("./GhostFibers.jsx"));
 
 const navigation = [
@@ -165,7 +246,7 @@ function ThemeToggle({ theme, onToggle }) {
   );
 }
 
-function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onToggleTheme }) {
+function LandingPage({ onLogin, onRegister, onNavigateSection, apiStatusError, seedMode, theme, onToggleTheme }) {
   const landingRef = useRef(null);
   const [bottleClicked, setBottleClicked] = useState(false);
 
@@ -173,7 +254,7 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
     const root = landingRef.current;
     if (!root) return undefined;
     const targets = root.querySelectorAll(
-      "#how-it-helps article, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps .workflow-reflective-card, .landing-details, .landing-cta",
+      "#how-it-helps article, .ll-awareness, .landing-donation, .landing-impact .impact-copy, .impact-points > div, .capabilities-heading, .capability-grid article, .workflow-heading, .workflow-steps .workflow-reflective-card, .landing-details, .landing-cta",
     );
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
       targets.forEach((target) => target.classList.add("landing-reveal-visible"));
@@ -286,19 +367,14 @@ function LandingPage({ onLogin, onRegister, apiStatusError, seedMode, theme, onT
             </div>
             <div className="landing-proof"><span className="proof-pulse">♥</span><span><strong>One connected view</strong><small>Donors · inventory · requests</small></span></div>
           </div>
-          <div className="landing-visual">
-            <div className="blood-flow-label"><span className="live-dot" /> HUMAN HEART <span>•</span> 3D MODEL</div>
-            <Suspense fallback={<div className="heart-scene-loading" role="status">Preparing the 3D heart…</div>}>
-              <HeartScene />
-            </Suspense>
-            <div className="landing-visual-copy">
-              <span>ANATOMY IN MOTION</span>
-              <strong>Explore the heart.</strong>
-              <small>Rotate to inspect the major vessels and coronary arteries.</small>
-            </div>
-            <div className="landing-visual-badge"><span>✚</span> LifeLine <span className="badge-status">HEARTBEAT</span></div>
-          </div>
+          <HeroSlideshow slides={HERO_SLIDES} intervalMs={4000} />
         </section>
+        <BloodDonationAwareness
+          slides={AWARENESS_SLIDES}
+          intervalMs={4000}
+          onBecomeDonor={() => onNavigateSection("donors")}
+          onFindBlood={() => onNavigateSection("blood_stock")}
+        />
         <section className="landing-highlights" id="how-it-helps" aria-labelledby="landing-highlights-title">
           <h2 className="landing-highlights-title" id="landing-highlights-title">How LifeLine helps</h2>
           {HOW_IT_HELPS_CARDS.map((card) => (
@@ -1127,6 +1203,7 @@ export default function App() {
   const [initialRoute] = useState(() => parseAppPath(window.location.pathname, managementPageIds));
   const [screen, setScreen] = useState(initialRoute.screen);
   const [loginMode, setLoginMode] = useState("login");
+  const [pendingPage, setPendingPage] = useState("dashboard");
   const [activePage, setActivePage] = useState(initialRoute.page);
   const [notFound, setNotFound] = useState(initialRoute.notFound);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1285,7 +1362,9 @@ export default function App() {
     setUser(authenticatedUser);
     setSessionExpired(false);
     setApiStatusError("");
-    setAppRoute("dashboard", "dashboard");
+    const targetPage = pendingPage || "dashboard";
+    setPendingPage("dashboard");
+    setAppRoute("dashboard", targetPage);
   }
 
   const handleRecordCreated = useCallback(() => {
@@ -1310,8 +1389,17 @@ export default function App() {
   if (screen === "landing") {
     return (
       <LandingPage
-        onLogin={() => { setLoginMode("login"); setAppRoute("login"); }}
-        onRegister={() => { setLoginMode("register"); setAppRoute("login"); }}
+        onLogin={() => { setPendingPage("dashboard"); setLoginMode("login"); setAppRoute("login"); }}
+        onRegister={() => { setPendingPage("dashboard"); setLoginMode("register"); setAppRoute("login"); }}
+        onNavigateSection={(targetPage) => {
+          if (user) {
+            setAppRoute("dashboard", targetPage);
+            return;
+          }
+          setPendingPage(targetPage);
+          setLoginMode("login");
+          setAppRoute("login");
+        }}
         apiStatusError={apiStatusError}
         seedMode={seedDataMode}
         theme={theme}

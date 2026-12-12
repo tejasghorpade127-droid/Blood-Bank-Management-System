@@ -22,14 +22,5 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       ...(seedDataMode ? {} : { proxy: { "/api": "http://127.0.0.1:3001" } }),
     },
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks: {
-            three: ["three"],
-          },
-        },
-      },
-    },
   };
 });
