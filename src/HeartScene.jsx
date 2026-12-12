@@ -47,15 +47,15 @@ export default function HeartScene() {
     const scene = new Scene();
     const camera = new PerspectiveCamera(35, 1, 0.1, 100);
     camera.position.set(0, 0.15, 13.5);
-    scene.add(new AmbientLight("#fff0ed", 1.7));
+    scene.add(new AmbientLight("#F6EFE7", 1.75));
 
-    const keyLight = new DirectionalLight("#fff3e8", 3.4);
+    const keyLight = new DirectionalLight("#E8C8BD", 3.3);
     keyLight.position.set(-4, 6, 8);
     scene.add(keyLight);
-    const fillLight = new DirectionalLight("#e58a91", 2.2);
+    const fillLight = new DirectionalLight("#C98F9F", 2.3);
     fillLight.position.set(5, 1, 4);
     scene.add(fillLight);
-    const rimLight = new DirectionalLight("#9abbd5", 2.4);
+    const rimLight = new DirectionalLight("#B98278", 2.8);
     rimLight.position.set(-3, -2, -5);
     scene.add(rimLight);
 

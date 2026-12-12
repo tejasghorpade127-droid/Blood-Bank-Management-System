@@ -12,6 +12,7 @@ export const API_ENDPOINTS = {
   },
   dashboard: "/dashboard",
   records: (page) => `/records/${encodeURIComponent(page)}`,
+  recordItem: (page, id) => `/records/${encodeURIComponent(page)}/${encodeURIComponent(id)}`,
   pendingStaff: "/staff/pending",
   staffStatus: (id) => `/staff/${encodeURIComponent(id)}/status`,
 };

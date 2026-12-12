@@ -357,6 +357,15 @@ app.post("/api/auth/logout", requireAuth, async (request, response, next) => {
   }
 });
 
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
+function getStockStatus(units) {
+  if (units <= 0) return "Out of Stock";
+  if (units <= 5) return "Critical";
+  if (units <= 14) return "Low";
+  return "Healthy";
+}
+
 app.get("/api/dashboard", requireAuth, async (_request, response, next) => {
   try {
     const [[donorCount]] = await pool.query("SELECT COUNT(*) AS total FROM donor");
@@ -366,25 +375,122 @@ app.get("/api/dashboard", requireAuth, async (_request, response, next) => {
        WHERE expiry_date IS NULL OR expiry_date >= CURDATE()`,
     );
     const [[requestCount]] = await pool.query("SELECT COUNT(*) AS total FROM blood_request");
-    const [stock] = await pool.query(
-      `SELECT blood_group AS bloodGroup, SUM(units_available) AS units
+    const [[pendingRequestCount]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM blood_request WHERE LOWER(request_status) = 'pending'`,
+    );
+    const [[completedDonationCount]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM blood_donation WHERE LOWER(donation_status) IN ('done', 'completed')`,
+    );
+    const [[expiringCount]] = await pool.query(
+      `SELECT COALESCE(SUM(units_available), 0) AS total FROM blood_stock
+       WHERE expiry_date IS NOT NULL AND expiry_date >= CURDATE() AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)`,
+    );
+
+    const [stockRows] = await pool.query(
+      `SELECT blood_group AS bloodGroup,
+              COALESCE(SUM(CASE WHEN expiry_date IS NULL OR expiry_date >= CURDATE() THEN units_available ELSE 0 END), 0) AS units,
+              COALESCE(SUM(units_available), 0) AS totalStored,
+              COALESCE(SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date >= CURDATE() AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY) THEN units_available ELSE 0 END), 0) AS expiringSoon,
+              MAX(collection_date) AS lastUpdated
        FROM blood_stock
-       WHERE expiry_date IS NULL OR expiry_date >= CURDATE()
-       GROUP BY blood_group ORDER BY blood_group`,
+       GROUP BY blood_group`,
     );
+    const stockByGroup = new Map(stockRows.map((row) => [row.bloodGroup, row]));
+    const stock = BLOOD_GROUPS.map((group) => {
+      const row = stockByGroup.get(group);
+      const units = Number(row?.units ?? 0);
+      return {
+        group,
+        bloodGroup: group,
+        units,
+        totalStored: Number(row?.totalStored ?? 0),
+        expiringSoon: Number(row?.expiringSoon ?? 0),
+        lastUpdated: row?.lastUpdated ? String(row.lastUpdated).slice(0, 10) : null,
+        status: getStockStatus(units),
+      };
+    });
+    const criticalGroups = stock.filter((item) => item.units <= 5).length;
+
     const [recentDonors] = await pool.query(
-      `SELECT name, blood_group AS bloodGroup, city, phone
-       FROM donor ORDER BY donor_id DESC LIMIT 5`,
+      `SELECT donor_id AS id, name, age, blood_group AS bloodGroup, city, phone, email
+       FROM donor ORDER BY donor_id DESC LIMIT 12`,
     );
+
+    const [monthlyDonations] = await pool.query(
+      `SELECT DATE_FORMAT(donation_date, '%Y-%m') AS month,
+              COUNT(*) AS donations,
+              COALESCE(SUM(quantity), 0) AS volumeMl
+       FROM blood_donation
+       WHERE donation_date IS NOT NULL
+       GROUP BY DATE_FORMAT(donation_date, '%Y-%m')
+       ORDER BY month ASC
+       LIMIT 12`,
+    );
+
+    const [requestsByStatus] = await pool.query(
+      `SELECT COALESCE(request_status, 'Pending') AS status, COUNT(*) AS count
+       FROM blood_request
+       GROUP BY request_status`,
+    );
+
+    const [recentDonations] = await pool.query(
+      `SELECT donation_id AS id, blood_group AS bloodGroup, donation_date AS date, donation_status AS status
+       FROM blood_donation ORDER BY donation_id DESC LIMIT 4`,
+    );
+    const [recentRequests] = await pool.query(
+      `SELECT request_id AS id, blood_group AS bloodGroup, request_date AS date, priority, request_status AS status
+       FROM blood_request ORDER BY request_id DESC LIMIT 4`,
+    );
+
+    const recentActivity = [
+      ...recentDonors.slice(0, 3).map((d) => ({
+        id: `donor-${d.id}`,
+        type: "donor",
+        title: `Donor registered: ${d.name}`,
+        meta: `${d.bloodGroup} · ${d.city}`,
+        date: null,
+      })),
+      ...recentDonations.map((d) => ({
+        id: `donation-${d.id}`,
+        type: "donation",
+        title: `Donation #${d.id} (${d.bloodGroup})`,
+        meta: `Status: ${d.status ?? "Recorded"}`,
+        date: d.date ? String(d.date).slice(0, 10) : null,
+      })),
+      ...recentRequests.map((r) => ({
+        id: `request-${r.id}`,
+        type: "request",
+        title: `Request #${r.id} (${r.bloodGroup})`,
+        meta: `${r.priority ?? "Normal"} · ${r.status ?? "Pending"}`,
+        date: r.date ? String(r.date).slice(0, 10) : null,
+      })),
+    ].slice(0, 8);
+
     response.json({
       stats: {
-        donors: donorCount.total,
-        banks: bankCount.total,
-        units: stockCount.total,
-        requests: requestCount.total,
+        donors: Number(donorCount.total),
+        banks: Number(bankCount.total),
+        units: Number(stockCount.total),
+        requests: Number(requestCount.total),
+        pendingRequests: Number(pendingRequestCount.total),
+        completedDonations: Number(completedDonationCount.total),
+        expiringUnits: Number(expiringCount.total),
+        criticalGroups,
       },
       stock,
       recentDonors,
+      analytics: {
+        monthlyDonations: monthlyDonations.map((m) => ({
+          month: m.month,
+          donations: Number(m.donations),
+          volumeMl: Number(m.volumeMl),
+        })),
+        requestsByStatus: requestsByStatus.map((r) => ({
+          status: r.status,
+          count: Number(r.count),
+        })),
+        recentActivity,
+      },
     });
   } catch (error) {
     next(error);
@@ -456,6 +562,75 @@ app.post("/api/records/:page", requireAuth, requireAdmin, async (request, respon
     }
     if (["ER_DATA_TOO_LONG", "ER_TRUNCATED_WRONG_VALUE", "ER_BAD_NULL_ERROR"].includes(error.code)) {
       return response.status(400).json({ error: "One or more values do not match the database fields." });
+    }
+    return next(error);
+  }
+});
+
+app.patch("/api/records/:page/:id", requireAuth, requireAdmin, async (request, response, next) => {
+  try {
+    const definition = Object.hasOwn(recordDefinitions, request.params.page)
+      ? recordDefinitions[request.params.page]
+      : null;
+    if (!definition) return response.status(404).json({ error: "Unknown management section." });
+    const recordId = Number(request.params.id);
+    if (!Number.isSafeInteger(recordId) || recordId < 1) {
+      return response.status(400).json({ error: "Invalid record ID." });
+    }
+
+    const [schema] = await pool.query(`SHOW COLUMNS FROM \`${definition.table}\``);
+    let input;
+    try {
+      input = normalizeRecordInput(request.body, schema);
+    } catch (error) {
+      return response.status(400).json({ error: error.message });
+    }
+
+    const assignments = input.names.map((name) => `\`${name}\` = ?`).join(", ");
+    const [result] = await pool.execute(
+      `UPDATE \`${definition.table}\` SET ${assignments} WHERE \`${definition.orderBy}\` = ?`,
+      [...input.values, recordId],
+    );
+    if (!result.affectedRows) {
+      return response.status(404).json({ error: "Record not found." });
+    }
+    return response.json({ message: "Record updated successfully." });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return response.status(409).json({ error: "A record with one of these unique values already exists." });
+    }
+    if (error.code === "ER_NO_REFERENCED_ROW_2") {
+      return response.status(400).json({ error: "A linked record ID does not exist. Check the related table first." });
+    }
+    if (["ER_DATA_TOO_LONG", "ER_TRUNCATED_WRONG_VALUE", "ER_BAD_NULL_ERROR"].includes(error.code)) {
+      return response.status(400).json({ error: "One or more values do not match the database fields." });
+    }
+    return next(error);
+  }
+});
+
+app.delete("/api/records/:page/:id", requireAuth, requireAdmin, async (request, response, next) => {
+  try {
+    const definition = Object.hasOwn(recordDefinitions, request.params.page)
+      ? recordDefinitions[request.params.page]
+      : null;
+    if (!definition) return response.status(404).json({ error: "Unknown management section." });
+    const recordId = Number(request.params.id);
+    if (!Number.isSafeInteger(recordId) || recordId < 1) {
+      return response.status(400).json({ error: "Invalid record ID." });
+    }
+
+    const [result] = await pool.execute(
+      `DELETE FROM \`${definition.table}\` WHERE \`${definition.orderBy}\` = ?`,
+      [recordId],
+    );
+    if (!result.affectedRows) {
+      return response.status(404).json({ error: "Record not found." });
+    }
+    return response.json({ message: "Record deleted successfully." });
+  } catch (error) {
+    if (error.code === "ER_ROW_IS_REFERENCED_2") {
+      return response.status(409).json({ error: "This record is linked to other records and cannot be deleted." });
     }
     return next(error);
   }
