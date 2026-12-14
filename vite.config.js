@@ -3,7 +3,9 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const seedSetting = (env.VITE_ENABLE_SEED_DATA ?? env.SEED_DATA ?? "false").trim().toLowerCase();
+  const hasVercelDb = Boolean((env.DB_HOST ?? "").trim());
+  const defaultSeed = process.env.VERCEL === "1" && !hasVercelDb ? "true" : "false";
+  const seedSetting = (env.VITE_ENABLE_SEED_DATA ?? env.SEED_DATA ?? defaultSeed).trim().toLowerCase();
   if (!["true", "false"].includes(seedSetting)) {
     throw new Error("VITE_ENABLE_SEED_DATA must be set to either true or false.");
   }
