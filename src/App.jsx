@@ -16,7 +16,7 @@ import {
 import { API_ENDPOINTS } from "./config/api.js";
 import { seedAdminCredentials, seedDataMode } from "./config/data-mode.js";
 import { getAppPath, parseAppPath } from "./config/routes.js";
-import { apiRequest } from "./services/api-client.js";
+import { apiRequest, setAccessToken } from "./services/api-client.js";
 import ReflectiveCard from "./ReflectiveCard.jsx";
 import CircularCarousel from "./CircularCarousel.jsx";
 import FoldText from "./FoldText.jsx";
@@ -609,6 +609,72 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+  const googleButtonRef = useRef(null);
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+  const googleConfigured = Boolean(googleClientId) && !googleClientId.startsWith("CHANGE_ME");
+
+  useEffect(() => {
+    if (seedMode || !googleConfigured) return undefined;
+    let cancelled = false;
+    let timerId = null;
+
+    const handleGoogleCredential = async (response) => {
+      if (!response?.credential) {
+        setError("Google Sign-In was cancelled or did not return a credential.");
+        return;
+      }
+      setGoogleSubmitting(true);
+      setError("");
+      setNotice("");
+      try {
+        const result = await apiRequest(API_ENDPOINTS.auth.google, {
+          method: "POST",
+          body: JSON.stringify({ credential: response.credential }),
+        });
+        setAccessToken(result.access);
+        onLogin(result.user);
+      } catch (requestError) {
+        setError(requestError.message);
+      } finally {
+        setGoogleSubmitting(false);
+      }
+    };
+
+    const initGoogle = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return false;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: handleGoogleCredential,
+        cancel_on_tap_outside: true,
+      });
+      googleButtonRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: theme === "light" ? "outline" : "filled_black",
+        size: "large",
+        text: mode === "register" ? "signup_with" : "signin_with",
+        shape: "pill",
+        width: 320,
+      });
+      setGoogleAvailable(true);
+      return true;
+    };
+
+    if (!initGoogle()) {
+      timerId = window.setInterval(() => {
+        if (initGoogle() && timerId) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      }, 250);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timerId) window.clearInterval(timerId);
+    };
+  }, [seedMode, googleConfigured, googleClientId, mode, theme, onLogin]);
 
   function changeMode(nextMode) {
     setMode(nextMode);
@@ -640,13 +706,17 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
         setMode("login");
         onModeChange("login");
       } else {
-        const authenticatedUser = seedMode
-          ? await loginSeedUser(username, password, adminCredentials)
-          : (await apiRequest(API_ENDPOINTS.auth.login, {
-              method: "POST",
-              body: JSON.stringify({ username, password }),
-            })).user;
-        onLogin(authenticatedUser);
+        if (seedMode) {
+          const authenticatedUser = await loginSeedUser(username, password, adminCredentials);
+          onLogin(authenticatedUser);
+        } else {
+          const result = await apiRequest(API_ENDPOINTS.auth.login, {
+            method: "POST",
+            body: JSON.stringify({ username, password }),
+          });
+          setAccessToken(result.access);
+          onLogin(result.user);
+        }
       }
     } catch (requestError) {
       setError(requestError.message);
@@ -734,10 +804,61 @@ function LoginPage({ onLogin, onBack, initialMode = "login", onModeChange, seedM
             </>
           )}
           {error && <p className="login-error" role="alert">{error}</p>}
-          <button className="primary-btn login-submit" type="submit" disabled={submitting}>
+          <button className="primary-btn login-submit" type="submit" disabled={submitting || googleSubmitting}>
             {submitting ? "Please wait..." : mode === "register" ? "Request account" : "Sign in"}
           </button>
         </form>
+        {!seedMode && (
+          <div className="login-google-section" style={{ marginTop: "1rem", textAlign: "center" }}>
+            <p className="login-divider" style={{ margin: "0.75rem 0", fontSize: "0.85rem", opacity: 0.75 }}>
+              or continue with Google
+            </p>
+            {googleConfigured ? (
+              <>
+                <div
+                  ref={googleButtonRef}
+                  aria-label="Sign in with Google"
+                  style={{ display: "flex", justifyContent: "center", minHeight: "44px", opacity: googleSubmitting ? 0.6 : 1, pointerEvents: googleSubmitting ? "none" : "auto" }}
+                />
+                {!googleAvailable && (
+                  <p className="login-notice" role="status">Loading Google Sign-In…</p>
+                )}
+                {googleSubmitting && (
+                  <p className="login-notice" role="status">Verifying Google credentials…</p>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="landing-secondary"
+                onClick={() =>
+                  setError(
+                    "Google Sign-In is not configured yet. Add your Google Client ID to GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID in .env (see AUTH.md) and restart the server.",
+                  )
+                }
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "0.65rem",
+                  width: "100%",
+                  maxWidth: "320px",
+                  minHeight: "44px",
+                  borderRadius: "999px",
+                  fontWeight: 600,
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.04-4.38 3.04-7.48 0-.72-.06-1.41-.19-2.08H12z" />
+                  <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.3-2.56c-.91.61-2.08.98-3.32.98-2.55 0-4.71-1.72-5.48-4.04H3.1v2.64C4.75 19.86 8.11 22 12 22z" />
+                  <path fill="#4A90E2" d="M6.52 13.96A5.98 5.98 0 0 1 6.2 12c0-.68.12-1.34.32-1.96V7.4H3.1A9.99 9.99 0 0 0 2 12c0 1.61.39 3.13 1.1 4.6l3.42-2.64z" />
+                  <path fill="#FBBC05" d="M12 5.99c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.99 14.69 2 12 2 8.11 2 4.75 4.14 3.1 7.4l3.42 2.64C7.29 7.71 9.45 5.99 12 5.99z" />
+                </svg>
+                <span>{mode === "register" ? "Sign up with Google" : "Continue with Google"}</span>
+              </button>
+            )}
+          </div>
+        )}
         <p className="login-switch">
           {mode === "register" ? "Already have an account?" : "Need staff access?"}{" "}
           <button onClick={() => changeMode(mode === "register" ? "login" : "register")}>
@@ -1378,6 +1499,7 @@ export default function App() {
     } catch (error) {
       setApiStatusError(error.message);
     } finally {
+      setAccessToken(null);
       setUser(null);
       setSessionExpired(false);
       setDashboardData(null);

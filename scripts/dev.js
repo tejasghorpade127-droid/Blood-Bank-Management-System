@@ -1,5 +1,7 @@
 import "dotenv/config";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { createServer } from "vite";
 
 const seedSetting = (process.env.VITE_ENABLE_SEED_DATA ?? process.env.SEED_DATA ?? "false").trim().toLowerCase();
@@ -20,6 +22,14 @@ async function shutdown(exitCode = 0) {
   process.exitCode = exitCode;
 }
 
+function resolvePythonExecutable() {
+  const winVenv = path.resolve("backend/.venv/Scripts/python.exe");
+  if (existsSync(winVenv)) return winVenv;
+  const unixVenv = path.resolve("backend/.venv/bin/python");
+  if (existsSync(unixVenv)) return unixVenv;
+  return process.platform === "win32" ? "python" : "python3";
+}
+
 try {
   await viteServer.listen();
   viteServer.printUrls();
@@ -27,12 +37,17 @@ try {
   if (seedDataMode) {
     console.log("SEED_DATA=true: running offline with browser seed data; API and MySQL are disabled.");
   } else {
-    apiProcess = spawn(process.execPath, ["--watch", "server/index.js"], {
-      stdio: "inherit",
-      env: { ...process.env, SEED_DATA: "false" },
-    });
+    const djangoPort = process.env.DJANGO_PORT || "8000";
+    apiProcess = spawn(
+      resolvePythonExecutable(),
+      ["backend/manage.py", "runserver", `127.0.0.1:${djangoPort}`],
+      {
+        stdio: "inherit",
+        env: { ...process.env, SEED_DATA: "false" },
+      },
+    );
     apiProcess.on("error", (error) => {
-      console.error("Could not start the API process.", error);
+      console.error("Could not start the Django API process.", error);
       void shutdown(1);
     });
     apiProcess.on("exit", (code) => {

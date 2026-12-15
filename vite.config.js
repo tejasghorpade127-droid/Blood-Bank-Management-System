@@ -19,10 +19,11 @@ export default defineConfig(({ mode }) => {
       "import.meta.env.VITE_ENABLE_SEED_DATA": JSON.stringify(seedDataMode),
       "import.meta.env.VITE_SEED_DATA": JSON.stringify(seedDataMode),
       "import.meta.env.VITE_DEMO_ADMIN_USERNAME": JSON.stringify(seedDataMode ? seedAdminUsername : ""),
+      "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify((env.VITE_GOOGLE_CLIENT_ID && !env.VITE_GOOGLE_CLIENT_ID.startsWith("CHANGE_ME") ? env.VITE_GOOGLE_CLIENT_ID : env.GOOGLE_CLIENT_ID || "").trim()),
     },
     server: {
       host: "127.0.0.1",
-      ...(seedDataMode ? {} : { proxy: { "/api": "http://127.0.0.1:3001" } }),
+      ...(seedDataMode ? {} : { proxy: { "/api": env.VITE_BACKEND_URL || "http://127.0.0.1:8000" } }),
     },
   };
 });
