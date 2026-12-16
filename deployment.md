@@ -1,4 +1,6 @@
-﻿# LifeLine deployment guide
+# Legacy Vercel deployment guide
+
+> **For current deployment, use [RENDER_DEPLOYMENT_GUIDE.md](RENDER_DEPLOYMENT_GUIDE.md).** This file documents the older Vercel setup, whose API function still targets the legacy Express server. The Render deployment uses Django and an external MySQL database.
 
 ## 1. Project overview
 

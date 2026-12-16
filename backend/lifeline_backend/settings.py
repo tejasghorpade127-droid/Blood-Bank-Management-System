@@ -40,6 +40,17 @@ SECRET_KEY = (
 )
 
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
+render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
+
+if not DEBUG:
+    if env("DB_ENGINE") != "django.db.backends.mysql":
+        raise ImproperlyConfigured("Production must use MySQL (DB_ENGINE=django.db.backends.mysql).")
+    if not env("DB_HOST", default="").strip():
+        raise ImproperlyConfigured("DB_HOST must be configured for production.")
+    if not env("DB_SSL"):
+        raise ImproperlyConfigured("DB_SSL must be true for the hosted production MySQL database.")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -61,6 +72,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -136,6 +148,13 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Google OAuth 2.0 / Google Identity Services
@@ -179,15 +198,19 @@ SIMPLE_JWT = {
 # Refresh token HttpOnly cookie settings
 JWT_REFRESH_COOKIE_NAME = "lifeline_refresh_token"
 JWT_REFRESH_COOKIE_HTTP_ONLY = True
-JWT_REFRESH_COOKIE_SAMESITE = env("JWT_REFRESH_COOKIE_SAMESITE", default="Lax")
+JWT_REFRESH_COOKIE_SAMESITE = env(
+    "JWT_REFRESH_COOKIE_SAMESITE", default="Lax" if DEBUG else "None"
+)
 JWT_REFRESH_COOKIE_SECURE = not DEBUG
 JWT_REFRESH_COOKIE_PATH = "/api/auth/"
 
 # CORS & CSRF
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
+CSRF_TRUSTED_ORIGINS = list(
+    dict.fromkeys([*CORS_ALLOWED_ORIGINS, FRONTEND_URL] + env.list("CSRF_TRUSTED_ORIGINS", default=[]))
+)
 
 # Production security hardening
 if not DEBUG:

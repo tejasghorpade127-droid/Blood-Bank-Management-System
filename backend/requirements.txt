@@ -6,3 +6,5 @@ django-environ==0.14.0
 google-auth==2.63.6
 requests==2.34.2
 mysqlclient==2.3.2
+gunicorn==23.0.0
+whitenoise==6.9.0

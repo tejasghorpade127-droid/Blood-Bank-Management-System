@@ -1,4 +1,6 @@
-﻿# LifeLine project audit
+# LifeLine project audit
+
+> **Historical audit:** this audit describes the prior Vercel/Express setup. For the current Django + MySQL Render plan and latest checks, see [RENDER_DEPLOYMENT_GUIDE.md](RENDER_DEPLOYMENT_GUIDE.md).
 
 **Audit date:** 2026-12-10
 **Scope:** Existing repository and Vercel deployment path; no new framework or project created.
